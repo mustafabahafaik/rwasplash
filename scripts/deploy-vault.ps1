@@ -15,6 +15,9 @@
 # take only 0.50 USDC instantly, so by default the deployer deposits
 # 10,000 USDC of mock USDC first. Pass -SeedUsdc 0 to skip.
 #
+# Sponsor: creates (once) and funds the "sponsor" identity and writes its
+# secret as SPONSOR_SECRET (server-only) for the demo "Fund campaign" button.
+#
 # Outside buyer: creates (once) and funds the "outside-buyer" identity, a
 # plain G account that is not a vault user. It gets USDC and USTRY trustlines
 # and is topped up to -BuyerUsdc mock USDC, ready to call buy_ustry.
@@ -67,6 +70,12 @@ function Read-EnvFile($path) {
     return $map
 }
 
+function Secret($name) {
+    $s = & stellar keys show $name 2>$null | Select-Object -Last 1
+    if ($LASTEXITCODE -ne 0 -or -not $s -or $s.Trim() -cnotmatch '^S[A-Z2-7]{55}$') { Fail "could not read the secret key of $name" }
+    return $s.Trim()
+}
+
 function Require-ContractId($map, $key) {
     $v = $map[$key]
     if (-not $v -or $v -cnotmatch '^C[A-Z2-7]{55}$') { Fail "$key missing or not a contract id in $EnvFile" }
@@ -74,8 +83,8 @@ function Require-ContractId($map, $key) {
 }
 
 # ------------------------------------------------------------------
-Step "1/7 identities (guardian, treasury)"
-foreach ($n in @("guardian", "treasury")) { Ensure-Identity $n }
+Step "1/7 identities (guardian, treasury, sponsor)"
+foreach ($n in @("guardian", "treasury", "sponsor")) { Ensure-Identity $n }
 $Deployer = Addr "deployer"
 $Guardian = Addr "guardian"
 $Treasury = Addr "treasury"
@@ -173,18 +182,25 @@ if ($BuyerUsdc -gt 0) {
 }
 
 # ------------------------------------------------------------------
-Step "7/7 write NEXT_PUBLIC_VAULT_ID to web\.env.local"
+Step "7/7 write NEXT_PUBLIC_VAULT_ID and SPONSOR_SECRET to web\.env.local"
+# Only these keys are replaced (or appended); every other line is kept.
+$EnvKeys = @("NEXT_PUBLIC_VAULT_ID", "SPONSOR_SECRET")
+$EnvVals = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+$EnvVals["NEXT_PUBLIC_VAULT_ID"] = $VaultId
+$EnvVals["SPONSOR_SECRET"] = Secret "sponsor"
 $Out = @()
-$Found = $false
+$Written = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
 foreach ($line in Get-Content -Path $EnvFile) {
-    if ($line -cmatch '^\s*NEXT_PUBLIC_VAULT_ID\s*=') {
-        $Out += "NEXT_PUBLIC_VAULT_ID=$VaultId"
-        $Found = $true
-    } else {
-        $Out += $line
+    if ($line -cmatch '^\s*([A-Za-z0-9_]+)\s*=' -and $EnvVals.ContainsKey($Matches[1])) {
+        $k = $Matches[1]
+        if (-not $Written.ContainsKey($k)) { $Out += "$k=$($EnvVals[$k])"; $Written[$k] = $true }
+        continue
     }
+    $Out += $line
 }
-if (-not $Found) { $Out += "NEXT_PUBLIC_VAULT_ID=$VaultId" }
+foreach ($k in $EnvKeys) {
+    if (-not $Written.ContainsKey($k)) { $Out += "$k=$($EnvVals[$k])" }
+}
 $Out | Set-Content -Path $EnvFile -Encoding ascii
 
 Write-Host ""

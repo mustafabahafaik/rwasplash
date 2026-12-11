@@ -25,6 +25,23 @@ export const VAULT_ERRORS: Record<number, string> = {
   13: "The T-bill price is outside the allowed range. Please try again later.", // NavOutOfBand
   14: "There is no newer T-bill price to accept.", // NoNewNav
   15: "Only a price drop can be force-accepted.", // NotADrop
+  // Pause and withdrawal queue
+  16: "The vault is paused by the guardian: deposits and instant withdrawals are stopped. Queue withdrawals still work.", // Paused
+  17: "A queued withdrawal must be worth at least $1.", // BelowMinWithdraw
+  18: "You already have 3 open withdrawal requests. Claim one before making another.", // TooManyRequests
+  19: "This withdrawal request was not found.", // RequestNotFound
+  20: "This request has not been settled yet. Use “Process queue” first.", // NotSettled
+  21: "This request was already claimed.", // AlreadyClaimed
+  // Reward campaigns
+  22: "A reward campaign is already running. A new one can start after it ends.", // EpochActive
+  23: "The reward campaign has not ended yet.", // EpochNotEnded
+  24: "There is no open reward campaign.", // NoEpoch
+  25: "The campaign length must be between 1 hour and 365 days.", // InvalidDuration
+  // buy_ustry
+  26: "The minimum purchase is 1 USDC.", // BelowMinBuy
+  27: "Exceeds today's USTRY purchase limit for the vault. Try a smaller amount or come back tomorrow.", // BuyCapExceeded
+  28: "The vault does not hold enough USTRY for this purchase. Try a smaller amount.", // InsufficientUstry
+  29: "USTRY sales are paused: the price feed shows a value the vault has not accepted.", // OracleAbovePrice
 };
 
 /** Stellar Asset Contract (USDC) error codes. */

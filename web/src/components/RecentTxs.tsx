@@ -4,7 +4,15 @@ import { explorerTx } from "./TxStatus";
 
 export type SessionTx = {
   id: number;
-  kind: "Deposit" | "Instant withdrawal" | "Test USDC";
+  kind:
+    | "Deposit"
+    | "Instant withdrawal"
+    | "Queue request"
+    | "Process queue"
+    | "Queue claim"
+    | "Rewards to vesting"
+    | "Rewards released"
+    | "Test USDC";
   amount: string;
   hash?: string;
   at: Date;

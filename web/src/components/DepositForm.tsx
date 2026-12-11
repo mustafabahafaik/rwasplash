@@ -35,7 +35,8 @@ export default function DepositForm({ address, data, onDone }: Props) {
 
   // First problem wins; vault-wide blockers come before input problems.
   let problem: string | null = null;
-  if (data && data.mode !== "Normal") problem = "Deposits are paused: the vault is in exit-only mode.";
+  if (data?.paused) problem = "Deposits are paused by the guardian.";
+  else if (data && data.mode !== "Normal") problem = "Deposits are paused: the vault is in exit-only mode.";
   else if (data && !data.navFresh) problem = "NAV is stale. Deposits are paused until the price is updated.";
   else if (input.trim() !== "" && usdc === null) problem = "Enter a valid amount (up to 7 decimals).";
   else if (usdc !== null && usdc < MIN_DEPOSIT) problem = "The minimum deposit is 1 USDC.";

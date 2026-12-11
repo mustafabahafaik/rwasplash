@@ -15,6 +15,11 @@ export async function previewWithdraw(shares: bigint): Promise<{ usdc: bigint; f
   return view((await vaultClient()).preview_withdraw_instant({ shares }));
 }
 
+/** USDC value of `shares` at the accepted NAV (queue preview: the request-time value). */
+export async function previewValue(shares: bigint): Promise<bigint> {
+  return view((await vaultClient()).value_of({ shares }));
+}
+
 /**
  * Shares to burn for a dollar amount, from the user's own share balance and
  * its current value. Rounds down; the whole balance when the amount covers it.
@@ -47,7 +52,10 @@ async function run<T>(
     throw new FriendlyError(simulationMessage(tx.simulation));
   }
   onStep("sign");
-  await tx.sign();
+  // force: a call that ends up changing little (process_queue with nothing to
+  // settle, a zero release) can look read-only to the SDK; the user still
+  // asked for it, so sign and send it anyway.
+  await tx.sign({ force: true });
   onStep("submit");
   const sent = await tx.send();
   return { hash: sent.sendTransactionResponse?.hash, result: sent.result };
@@ -59,4 +67,25 @@ export function deposit(address: string, usdc: bigint, minShares: bigint, onStep
 
 export function withdrawInstant(address: string, shares: bigint, minOut: bigint, onStep: (s: TxStep) => void) {
   return run(address, (v) => v.withdraw_instant({ user: address, shares, min_out: minOut }), onStep);
+}
+
+export function requestWithdraw(address: string, shares: bigint, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.request_withdraw({ user: address, shares }), onStep);
+}
+
+/** Permissionless; the connected wallet signs and pays the fee. */
+export function processQueue(address: string, maxItems: number, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.process_queue({ max_items: maxItems }), onStep);
+}
+
+export function claimRequest(address: string, id: bigint, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.claim({ id }), onStep);
+}
+
+export function claimRewards(address: string, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.claim_rewards({ user: address }), onStep);
+}
+
+export function releaseRewards(address: string, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.release({ user: address }), onStep);
 }

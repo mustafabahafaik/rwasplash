@@ -9,7 +9,9 @@ import WalletButton from "./WalletButton";
 import BalancePanel from "./BalancePanel";
 import GetTestUsdc from "./GetTestUsdc";
 import DepositForm from "./DepositForm";
-import WithdrawForm from "./WithdrawForm";
+import WithdrawPanel from "./WithdrawPanel";
+import RewardsCard from "./RewardsCard";
+import StatusBanners from "./StatusBanners";
 import RecentTxs, { type SessionTx } from "./RecentTxs";
 import DemoPanel from "./DemoPanel";
 
@@ -70,12 +72,14 @@ function Connected({ address, refreshKey, txs, onTx }: ConnectedProps) {
   const { data, error } = useDashboard(address, refreshKey);
   return (
     <>
+      <StatusBanners data={data} />
       <GetTestUsdc address={address} onDone={onTx} />
       <BalancePanel data={data} error={error} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <DepositForm address={address} data={data} onDone={onTx} />
-        <WithdrawForm address={address} data={data} onDone={onTx} />
+        <WithdrawPanel address={address} data={data} onDone={onTx} />
       </div>
+      <RewardsCard address={address} data={data} onDone={onTx} />
       <DemoPanel address={address} onChanged={() => onTx()} />
       <RecentTxs txs={txs} />
     </>

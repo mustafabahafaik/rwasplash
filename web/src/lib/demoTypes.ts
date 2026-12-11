@@ -43,4 +43,23 @@ export type AttackResult = {
   restoreError?: string;
 };
 
+export type FundCampaignResult = {
+  kind: "fund";
+  epochId: number;
+  /** USDC the sponsor put in. */
+  usdc: number;
+  /** Campaign budget in dollars (sponsor deposit + accumulated reserve). */
+  budgetUsd: number;
+  days: number;
+  txs: DemoTx[];
+};
+
+export type CloseCampaignResult = {
+  kind: "close";
+  epochId: number;
+  /** Unspent budget sent back to the sponsor, in dollars. */
+  returnedUsd: number;
+  txs: DemoTx[];
+};
+
 export type DemoError = { error: string };

@@ -40,6 +40,76 @@ export interface BufferInfo {
   user_cap: bigint;
 }
 
+/** Unit enum variant: `{ tag }` from the spec decoder, or a bare string. */
+export type RawTag<T extends string> = { tag: T } | T;
+export const tagOf = <T extends string>(v: RawTag<T>): T => (typeof v === "string" ? v : v.tag);
+
+export type RequestStatusTag = "Pending" | "Settled" | "Claimed";
+
+export interface WithdrawRequest {
+  id: bigint;
+  owner: string;
+  /** spUSD in escrow (burned at settlement). */
+  shares: bigint;
+  /** USDC value at request time: the cap on the payout. */
+  value_at_request: bigint;
+  requested_at: bigint;
+  status: RawTag<RequestStatusTag>;
+  /** min(value at request, value at settlement); 0 until settled. */
+  payout: bigint;
+  settled_at: bigint;
+}
+
+export interface QueueInfo {
+  head: bigint;
+  next_id: bigint;
+  pending_count: bigint;
+  pending_usdc: bigint;
+  reserved_usdc: bigint;
+  reserved_claims: bigint;
+  escrowed_shares: bigint;
+  buffer: bigint;
+  min_request: bigint;
+  max_open_per_user: number;
+  paused: boolean;
+}
+
+/** Reward amounts are vault shares (spUSD, 10 decimals). */
+export interface RewardInfo {
+  active: boolean;
+  closed: boolean;
+  epoch_id: number;
+  sponsor?: string | null;
+  budget: bigint;
+  sponsor_shares: bigint;
+  distributed: bigint;
+  rate_per_day: bigint;
+  start: bigint;
+  end: bigint;
+  reserve: bigint;
+  reserve_total: bigint;
+  user_supply: bigint;
+  reward_per_share: bigint;
+  funded_total: bigint;
+  released_total: bigint;
+  forfeited_total: bigint;
+  fee_hwm: bigint;
+}
+
+export interface UserRewards {
+  /** Earned, not yet claimed into vesting. */
+  accrued: bigint;
+  /** In the vesting schedule, not yet released. */
+  vesting: bigint;
+  /** Releasable now. */
+  vested: bigint;
+  /** Still locked. */
+  unvested: bigint;
+  released: bigint;
+  vest_start: bigint;
+  vest_end: bigint;
+}
+
 export interface VaultContract {
   /** spUSD share balance (10 decimals). OpenZeppelin names the argument `account`. */
   balance(args: { account: string }, opts?: Opts): Tx<bigint>;
@@ -57,6 +127,25 @@ export interface VaultContract {
   preview_withdraw_instant(args: { shares: bigint }, opts?: Opts): Tx<{ usdc: bigint; fee: bigint }>;
   deposit(args: { user: string; usdc_amount: bigint; min_shares: bigint }, opts?: Opts): Tx<bigint>;
   withdraw_instant(args: { user: string; shares: bigint; min_out: bigint }, opts?: Opts): Tx<bigint>;
+  paused(opts?: Opts): Tx<boolean>;
+  queue_info(opts?: Opts): Tx<QueueInfo>;
+  /** Open (pending or settled, unclaimed) requests of `user`, oldest first. */
+  user_requests(args: { user: string }, opts?: Opts): Tx<WithdrawRequest[]>;
+  request_withdraw(args: { user: string; shares: bigint }, opts?: Opts): Tx<bigint>;
+  /** Permissionless: settle up to `max_items` pending requests, FIFO. Returns the number settled. */
+  process_queue(args: { max_items: number }, opts?: Opts): Tx<number>;
+  /** Owner only: pay a settled request. */
+  claim(args: { id: bigint }, opts?: Opts): Tx<bigint>;
+  reward_info(opts?: Opts): Tx<RewardInfo>;
+  user_rewards(args: { user: string }, opts?: Opts): Tx<UserRewards>;
+  /** Move accrued rewards into the 90-day vesting schedule. Returns shares added. */
+  claim_rewards(args: { user: string }, opts?: Opts): Tx<bigint>;
+  /** Transfer vested reward shares to the user. Returns shares released. */
+  release(args: { user: string }, opts?: Opts): Tx<bigint>;
+  /** Sponsor deposits USDC as a reward campaign over `duration_secs`. Returns the epoch id. */
+  fund_epoch(args: { sponsor: string; usdc_amount: bigint; duration_secs: bigint }, opts?: Opts): Tx<number>;
+  /** Permissionless, after the campaign end. Returns shares sent back to the sponsor. */
+  close_epoch(opts?: Opts): Tx<bigint>;
   /** Permissionless: pull the oracle NAV and accept or reject it (rejection does not panic). */
   sync_nav(opts?: Opts): Tx<{ tag: "Accepted" | "Unchanged" | "Rejected" }>;
 }

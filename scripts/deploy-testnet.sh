@@ -27,7 +27,7 @@ ensure_id() {
 }
 
 echo "== 1/6 identities"
-for id in deployer usdc-issuer ustry-issuer nav-updater demo-user; do ensure_id "$id"; done
+for id in deployer usdc-issuer ustry-issuer nav-updater demo-user sponsor; do ensure_id "$id"; done
 
 echo "== 2/6 build contracts (demo features ON, testnet only)"
 (cd "$ROOT/contracts" && stellar contract build --features demo)
@@ -107,6 +107,7 @@ ENV_TMP="$(mktemp)"
 USDC_ISSUER_SK="$(secret usdc-issuer)"
 DEMO_ADMIN_SK="$(secret deployer)"
 NAV_UPDATER_SK="$(secret nav-updater)"
+SPONSOR_SK="$(secret sponsor)"
 ENV_PAIRS="NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org
 NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015
 NEXT_PUBLIC_USDC_ID=$USDC_ID
@@ -115,6 +116,7 @@ NEXT_PUBLIC_ETHERFUSE_ID=$EF_ID
 USDC_ISSUER_SECRET=$USDC_ISSUER_SK
 DEMO_ADMIN_SECRET=$DEMO_ADMIN_SK
 NAV_UPDATER_SECRET=$NAV_UPDATER_SK
+SPONSOR_SECRET=$SPONSOR_SK
 DEMO_MODE=true" \
 awk '
   BEGIN {

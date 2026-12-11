@@ -46,7 +46,7 @@ function Deploy-Sac($asset, $alias) {
 
 # ------------------------------------------------------------------
 Step "1/6 identities"
-foreach ($n in @("deployer", "usdc-issuer", "ustry-issuer", "nav-updater", "demo-user")) { Ensure-Identity $n }
+foreach ($n in @("deployer", "usdc-issuer", "ustry-issuer", "nav-updater", "demo-user", "sponsor")) { Ensure-Identity $n }
 $Deployer   = Addr "deployer"
 $UsdcIssuer = Addr "usdc-issuer"
 $UstryIssuer= Addr "ustry-issuer"
@@ -147,7 +147,7 @@ $EnvFile = Join-Path $Root "web\.env.local"
 # from deploy-vault.ps1, your own additions, ...) is kept as it is.
 # Ordinal maps and -cmatch: a Turkish system culture breaks -match on 'I'.
 $EnvKeys = @("NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_NETWORK_PASSPHRASE", "NEXT_PUBLIC_USDC_ID", "NEXT_PUBLIC_USTRY_ID", "NEXT_PUBLIC_ETHERFUSE_ID",
-             "USDC_ISSUER_SECRET", "DEMO_ADMIN_SECRET", "NAV_UPDATER_SECRET", "DEMO_MODE")
+             "USDC_ISSUER_SECRET", "DEMO_ADMIN_SECRET", "NAV_UPDATER_SECRET", "SPONSOR_SECRET", "DEMO_MODE")
 $EnvVals = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
 $EnvVals["NEXT_PUBLIC_RPC_URL"] = "https://soroban-testnet.stellar.org"
 $EnvVals["NEXT_PUBLIC_NETWORK_PASSPHRASE"] = "Test SDF Network ; September 2015"
@@ -159,6 +159,8 @@ $EnvVals["NEXT_PUBLIC_ETHERFUSE_ID"] = $EfId
 $EnvVals["USDC_ISSUER_SECRET"] = Secret "usdc-issuer"
 $EnvVals["DEMO_ADMIN_SECRET"] = Secret "deployer"
 $EnvVals["NAV_UPDATER_SECRET"] = Secret "nav-updater"
+# Demo "Fund campaign": the sponsor signs fund_epoch with this key.
+$EnvVals["SPONSOR_SECRET"] = Secret "sponsor"
 $EnvVals["DEMO_MODE"] = "true"
 
 $OldLines = @()

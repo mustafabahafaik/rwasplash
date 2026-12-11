@@ -37,3 +37,8 @@ export function unitsToInput(v: bigint, decimals: number): string {
   const frac = s.slice(-decimals).replace(/0+$/, "");
   return frac ? `${whole}.${frac}` : whole;
 }
+
+const shareFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+
+/** spUSD shares (10 decimals) -> "1.2345 spUSD" */
+export const spusd = (shares: bigint) => `${shareFmt.format(fromUnits(shares, 10))} spUSD`;

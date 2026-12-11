@@ -37,7 +37,8 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
   const overLimit = !!data && net !== null && net > left;
 
   let problem: string | null = null;
-  if (data && !data.navFresh) problem = "NAV is stale. Instant withdrawals are paused until the price is updated.";
+  if (data?.paused) problem = "Instant withdrawals are paused by the guardian. Use the Queue tab.";
+  else if (data && !data.navFresh) problem = "NAV is stale. Instant withdrawals are paused until the price is updated.";
   else if (input.trim() !== "" && dollars === null) problem = "Enter a valid amount (up to 7 decimals).";
   else if (dollars !== null && dollars > owned) problem = "Exceeds your savings balance.";
   else if (overLimit) problem = `Exceeds today's instant limit. You can withdraw up to ${usd(fromUnits(left, DECIMALS))} today.`;
@@ -64,9 +65,9 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-neutral-800 p-5">
+    <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-medium">Instant withdrawal</h2>
+        <p className="text-sm text-neutral-400">Paid now from the USDC buffer.</p>
         {data && (
           <button
             type="button"
@@ -120,6 +121,6 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
         </p>
       )}
       <TxStatus status={status} />
-    </section>
+    </div>
   );
 }

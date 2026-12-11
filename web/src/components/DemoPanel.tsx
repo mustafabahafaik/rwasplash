@@ -2,17 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { loadDashboard } from "@/lib/dashboard";
-import type { AdvanceResult, AttackResult, DemoTx, NavRejectReason, ResetResult } from "@/lib/demoTypes";
+import type {
+  AdvanceResult,
+  AttackResult,
+  CloseCampaignResult,
+  DemoTx,
+  FundCampaignResult,
+  NavRejectReason,
+  ResetResult,
+} from "@/lib/demoTypes";
 import { friendlyError } from "@/lib/errors";
 import { usd } from "@/lib/format";
 import { explorerTx } from "./TxStatus";
 
-type Action = "+7" | "+30" | "attack" | "reset";
+type Action = "+7" | "+30" | "attack" | "reset" | "fund" | "close";
 
 type Shown =
   | { kind: "advance"; r: AdvanceResult }
   | { kind: "attack"; r: AttackResult; savings?: { before: number; after: number } }
   | { kind: "reset"; r: ResetResult }
+  | { kind: "fund"; r: FundCampaignResult }
+  | { kind: "close"; r: CloseCampaignResult }
   | { kind: "error"; text: string };
 
 const REASONS: Record<NavRejectReason, string> = {
@@ -103,6 +113,12 @@ export default function DemoPanel({ address, onChanged }: Props) {
           r,
           savings: before && after ? { before: before.sharesValue, after: after.sharesValue } : undefined,
         });
+      } else if (action === "fund") {
+        const r = await post<FundCampaignResult>("/api/demo/fund-campaign");
+        setShown({ kind: "fund", r });
+      } else if (action === "close") {
+        const r = await post<CloseCampaignResult>("/api/demo/close-campaign");
+        setShown({ kind: "close", r });
       } else {
         const r = await post<ResetResult>("/api/demo/reset");
         setShown({ kind: "reset", r });
@@ -140,6 +156,10 @@ export default function DemoPanel({ address, onChanged }: Props) {
         {button("+30", "+30 days")}
         {button("attack", "Simulate NAV attack", true)}
         {button("reset", "Reset NAV")}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {button("fund", "Fund campaign (1,000 USDC, 30 days)")}
+        {button("close", "Close campaign")}
       </div>
       {busy && (
         <p className="text-sm text-neutral-400" role="status">
@@ -208,6 +228,21 @@ export default function DemoPanel({ address, onChanged }: Props) {
       )}
 
       {shown?.kind === "reset" && <Restored r={shown.r} />}
+
+      {shown?.kind === "fund" && (
+        <div className="rounded-lg border border-emerald-900 px-3 py-2 text-sm text-emerald-300">
+          Campaign funded: the sponsor deposited {usd(shown.r.usdc)}; budget {usd(shown.r.budgetUsd)}{" "}
+          streams to savers over {shown.r.days} days.
+          <TxLinks txs={shown.r.txs} />
+        </div>
+      )}
+
+      {shown?.kind === "close" && (
+        <div className="rounded-lg border border-emerald-900 px-3 py-2 text-sm text-emerald-300">
+          Campaign closed. Unspent budget returned to the sponsor: {usd(shown.r.returnedUsd)}.
+          <TxLinks txs={shown.r.txs} />
+        </div>
+      )}
     </section>
   );
 }

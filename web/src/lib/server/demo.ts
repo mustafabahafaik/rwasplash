@@ -1,14 +1,17 @@
 // Testnet demo actions, server side only. They sign with the deployer (the
-// MockEtherfuse admin) and the nav-updater keys from web/.env.local, which
-// must never reach the browser: this module is server-only.
+// MockEtherfuse admin), nav-updater, sponsor and usdc-issuer keys from
+// web/.env.local, which must never reach the browser: this module is server-only.
 import "server-only";
-import { Keypair, contract, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, rpc, scValToNative } from "@stellar/stellar-sdk";
 import { config, SCALE } from "@/lib/config";
-import { etherfuseClient, vaultClient, view, type SignerOptions } from "@/lib/contracts";
+import { etherfuseClient, usdcClient, vaultClient, view, type SignerOptions } from "@/lib/contracts";
+import { accountExists, trustlineBalance } from "@/lib/ledger";
 import type {
   AdvanceResult,
   AttackResult,
+  CloseCampaignResult,
   DemoTx,
+  FundCampaignResult,
   NavRejectReason,
   ResetResult,
   SyncOutcome,
@@ -31,15 +34,20 @@ export class DemoFailure extends Error {
   }
 }
 
-function signer(envName: "DEMO_ADMIN_SECRET" | "NAV_UPDATER_SECRET"): SignerOptions {
+type SecretName = "DEMO_ADMIN_SECRET" | "NAV_UPDATER_SECRET" | "SPONSOR_SECRET" | "USDC_ISSUER_SECRET";
+
+function keypair(envName: SecretName): Keypair {
   const secret = process.env[envName];
   if (!secret) throw new DemoFailure(500, `Demo is not configured: ${envName} is missing in web/.env.local.`);
-  let kp: Keypair;
   try {
-    kp = Keypair.fromSecret(secret);
+    return Keypair.fromSecret(secret);
   } catch {
     throw new DemoFailure(500, `Demo is not configured: ${envName} is not a valid secret key.`);
   }
+}
+
+function signer(envName: SecretName): SignerOptions {
+  const kp = keypair(envName);
   return { publicKey: kp.publicKey(), ...contract.basicNodeSigner(kp, config.networkPassphrase) };
 }
 
@@ -181,6 +189,120 @@ export async function attack(): Promise<AttackResult> {
       e instanceof DemoFailure ? e.message : "Restoring the NAV failed. Use “Reset NAV” to try again.";
   }
   return result;
+}
+
+// ---------------------------------------------------------------- reward campaign
+
+/** Demo campaign: 1,000 USDC streamed over 30 days. */
+const CAMPAIGN_USDC = BigInt(1_000 * SCALE);
+const CAMPAIGN_DAYS = 30;
+const DAY_SECS = 86_400;
+
+const server = () => new rpc.Server(config.rpcUrl);
+
+/** USDC value of `shares` at the vault's accepted NAV, in dollars. */
+async function sharesToUsd(shares: bigint): Promise<number> {
+  if (shares <= BigInt(0)) return 0;
+  return Number(await view((await vaultClient()).value_of({ shares }))) / SCALE;
+}
+
+const daysLeft = (end: bigint, now: bigint) => Math.max(0, Number(end - now) / DAY_SECS);
+
+/** The sponsor is a classic G account: create it and its USDC trustline if missing. */
+async function prepareSponsor(sponsor: Keypair): Promise<{ asset: Asset; txs: DemoTx[] }> {
+  const issuer = keypair("USDC_ISSUER_SECRET");
+  const asset = new Asset("USDC", issuer.publicKey());
+  if (asset.contractId(config.networkPassphrase) !== config.contracts.usdc) {
+    throw new DemoFailure(500, "Demo is not configured: USDC_ISSUER_SECRET does not match NEXT_PUBLIC_USDC_ID.");
+  }
+  const s = server();
+  const txs: DemoTx[] = [];
+  if (!(await accountExists(s, sponsor.publicKey()))) {
+    await s.fundAddress(sponsor.publicKey(), config.friendbotUrl);
+    txs.push({ label: "Sponsor account funded by friendbot" });
+  }
+  if ((await trustlineBalance(s, sponsor.publicKey(), asset)) === null) {
+    const account = await s.getAccount(sponsor.publicKey());
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
+      .addOperation(Operation.changeTrust({ asset }))
+      .setTimeout(180)
+      .build();
+    tx.sign(sponsor);
+    const sent = await s.sendTransaction(tx);
+    if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+      console.error("demo sponsor changeTrust:", sent);
+      throw new DemoFailure(502, "The sponsor's USDC trustline could not be added. Try again.");
+    }
+    const final = await s.pollTransaction(sent.hash, { attempts: 30 });
+    if (final.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      throw new DemoFailure(502, "The sponsor's USDC trustline did not go through. Try again.");
+    }
+    txs.push({ label: "Sponsor: USDC trustline", hash: sent.hash });
+  }
+  return { asset, txs };
+}
+
+/** Sponsor (SPONSOR_SECRET) funds a 1,000 USDC, 30-day campaign; tops up its USDC first if needed. */
+export async function fundCampaign(): Promise<FundCampaignResult> {
+  const vault = await vaultClient();
+  const [info, nav, paused] = await Promise.all([view(vault.reward_info()), view(vault.nav_info()), view(vault.paused())]);
+  if (info.active) {
+    const left = daysLeft(info.end, nav.now);
+    throw new DemoFailure(409, `A campaign is already running (${left.toFixed(1)} days left). Close it after it ends.`);
+  }
+  if (paused) throw new DemoFailure(409, "The vault is paused: campaigns cannot be funded right now.");
+  const mode = typeof nav.mode === "string" ? nav.mode : nav.mode.tag;
+  if (mode !== "Normal") throw new DemoFailure(409, "The vault is in exit-only mode: campaigns cannot be funded.");
+  if (!nav.fresh) throw new DemoFailure(409, "The NAV is stale. Use “Reset NAV” first, then fund the campaign.");
+
+  const sponsorKp = keypair("SPONSOR_SECRET");
+  const sponsor = sponsorKp.publicKey();
+  const { asset, txs } = await prepareSponsor(sponsorKp);
+
+  // Out of USDC: mint 1,000 test USDC to the sponsor.
+  const balance = (await trustlineBalance(server(), sponsor, asset)) ?? BigInt(0);
+  if (balance < CAMPAIGN_USDC) {
+    const usdc = await usdcClient(signer("USDC_ISSUER_SECRET"));
+    const minted = await send("Sponsor: mint 1,000 test USDC", usdc.mint({ to: sponsor, amount: CAMPAIGN_USDC }));
+    txs.push(minted.tx);
+  }
+
+  const v = await vaultClient(signer("SPONSOR_SECRET"));
+  const funded = await send(
+    "Sponsor: fund_epoch (1,000 USDC, 30 days)",
+    v.fund_epoch({ sponsor, usdc_amount: CAMPAIGN_USDC, duration_secs: BigInt(CAMPAIGN_DAYS * DAY_SECS) }),
+  );
+  txs.push(funded.tx);
+
+  const after = await view((await vaultClient()).reward_info());
+  return {
+    kind: "fund",
+    epochId: after.epoch_id,
+    usdc: Number(CAMPAIGN_USDC) / SCALE,
+    budgetUsd: await sharesToUsd(after.budget),
+    days: CAMPAIGN_DAYS,
+    txs,
+  };
+}
+
+/** Permissionless close_epoch (signed by the sponsor key) once the campaign has ended. */
+export async function closeCampaign(): Promise<CloseCampaignResult> {
+  const vault = await vaultClient();
+  const [info, nav] = await Promise.all([view(vault.reward_info()), view(vault.nav_info())]);
+  if (!info.sponsor) throw new DemoFailure(409, "There is no campaign yet. Fund one first.");
+  if (info.closed) throw new DemoFailure(409, "The last campaign is already closed.");
+  if (nav.now < info.end) {
+    const left = daysLeft(info.end, nav.now);
+    throw new DemoFailure(409, `The campaign is still running: ${left.toFixed(1)} days left. Use “+7 days” / “+30 days” first.`);
+  }
+  const v = await vaultClient(signer("SPONSOR_SECRET"));
+  const closed = await send("close_epoch", v.close_epoch());
+  return {
+    kind: "close",
+    epochId: info.epoch_id,
+    returnedUsd: await sharesToUsd(closed.result),
+    txs: [closed.tx],
+  };
 }
 
 // ---------------------------------------------------------------- route glue
