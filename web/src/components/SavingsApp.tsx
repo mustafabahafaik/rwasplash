@@ -11,6 +11,7 @@ import GetTestUsdc from "./GetTestUsdc";
 import DepositForm from "./DepositForm";
 import WithdrawForm from "./WithdrawForm";
 import RecentTxs, { type SessionTx } from "./RecentTxs";
+import DemoPanel from "./DemoPanel";
 
 export default function SavingsApp() {
   // undefined on the server and during hydration, then the remembered address (or null).
@@ -75,6 +76,7 @@ function Connected({ address, refreshKey, txs, onTx }: ConnectedProps) {
         <DepositForm address={address} data={data} onDone={onTx} />
         <WithdrawForm address={address} data={data} onDone={onTx} />
       </div>
+      <DemoPanel address={address} onChanged={() => onTx()} />
       <RecentTxs txs={txs} />
     </>
   );

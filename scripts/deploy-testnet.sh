@@ -13,6 +13,12 @@ NET="${NETWORK:-testnet}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 key() { stellar keys address "$1"; }
+# Secret key of an identity, for server-only web/.env.local entries. Never printed.
+secret() {
+  local s; s="$(stellar keys show "$1" | tail -n 1 | tr -d '\r')"
+  [[ "$s" =~ ^S[A-Z2-7]{55}$ ]] || { echo "ERROR: could not read the secret key of $1" >&2; exit 1; }
+  printf '%s' "$s"
+}
 ensure_id() {
   if ! stellar keys address "$1" >/dev/null 2>&1; then
     echo "-> creating + funding identity: $1"
@@ -90,19 +96,29 @@ stellar contract invoke --id "$EF_ID" --source demo-user --network "$NET" -- \
 
 mkdir -p "$ROOT/web"
 # Update only the keys this script owns. Every other line (NEXT_PUBLIC_VAULT_ID
-# from deploy-vault, USDC_ISSUER_SECRET, ...) is kept. If a token or oracle id
+# from deploy-vault, your own additions, ...) is kept. If a token or oracle id
 # changed, the old NEXT_PUBLIC_VAULT_ID points at the wrong vault: drop it.
+# The secrets are server-only (faucet, demo controls) and go through the
+# environment, not the command line.
 ENV_FILE="$ROOT/web/.env.local"
 touch "$ENV_FILE"
 ENV_TMP="$(mktemp)"
-awk \
-  -v v1="NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org" \
-  -v v2="NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015" \
-  -v v3="NEXT_PUBLIC_USDC_ID=$USDC_ID" \
-  -v v4="NEXT_PUBLIC_USTRY_ID=$USTRY_ID" \
-  -v v5="NEXT_PUBLIC_ETHERFUSE_ID=$EF_ID" '
+# Plain assignments, so set -e stops the script if a key cannot be read.
+USDC_ISSUER_SK="$(secret usdc-issuer)"
+DEMO_ADMIN_SK="$(secret deployer)"
+NAV_UPDATER_SK="$(secret nav-updater)"
+ENV_PAIRS="NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org
+NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015
+NEXT_PUBLIC_USDC_ID=$USDC_ID
+NEXT_PUBLIC_USTRY_ID=$USTRY_ID
+NEXT_PUBLIC_ETHERFUSE_ID=$EF_ID
+USDC_ISSUER_SECRET=$USDC_ISSUER_SK
+DEMO_ADMIN_SECRET=$DEMO_ADMIN_SK
+NAV_UPDATER_SECRET=$NAV_UPDATER_SK
+DEMO_MODE=true" \
+awk '
   BEGIN {
-    n = split(v1 "\n" v2 "\n" v3 "\n" v4 "\n" v5, pairs, "\n")
+    n = split(ENVIRON["ENV_PAIRS"], pairs, "\n")
     for (i = 1; i <= n; i++) {
       k = pairs[i]; sub(/=.*/, "", k)
       val[k] = substr(pairs[i], length(k) + 2); order[i] = k

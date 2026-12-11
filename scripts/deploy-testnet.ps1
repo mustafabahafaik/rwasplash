@@ -16,6 +16,12 @@ function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }
 function Check($what) { if ($LASTEXITCODE -ne 0) { Fail $what } }
 function Addr($name) { (& stellar keys address $name 2>$null | Select-Object -Last 1).Trim() }
+# Secret key of an identity, for server-only web\.env.local entries. Never printed.
+function Secret($name) {
+    $s = & stellar keys show $name 2>$null | Select-Object -Last 1
+    if ($LASTEXITCODE -ne 0 -or -not $s -or $s.Trim() -cnotmatch '^S[A-Z2-7]{55}$') { Fail "could not read the secret key of $name" }
+    return $s.Trim()
+}
 
 function Ensure-Identity($name) {
     & stellar keys address $name *> $null
@@ -138,15 +144,22 @@ if ($trustOk) {
 # ------------------------------------------------------------------
 $EnvFile = Join-Path $Root "web\.env.local"
 # Update only the keys this script owns. Every other line (NEXT_PUBLIC_VAULT_ID
-# from deploy-vault.ps1, USDC_ISSUER_SECRET, ...) is kept as it is.
+# from deploy-vault.ps1, your own additions, ...) is kept as it is.
 # Ordinal maps and -cmatch: a Turkish system culture breaks -match on 'I'.
-$EnvKeys = @("NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_NETWORK_PASSPHRASE", "NEXT_PUBLIC_USDC_ID", "NEXT_PUBLIC_USTRY_ID", "NEXT_PUBLIC_ETHERFUSE_ID")
+$EnvKeys = @("NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_NETWORK_PASSPHRASE", "NEXT_PUBLIC_USDC_ID", "NEXT_PUBLIC_USTRY_ID", "NEXT_PUBLIC_ETHERFUSE_ID",
+             "USDC_ISSUER_SECRET", "DEMO_ADMIN_SECRET", "NAV_UPDATER_SECRET", "DEMO_MODE")
 $EnvVals = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
 $EnvVals["NEXT_PUBLIC_RPC_URL"] = "https://soroban-testnet.stellar.org"
 $EnvVals["NEXT_PUBLIC_NETWORK_PASSPHRASE"] = "Test SDF Network ; September 2015"
 $EnvVals["NEXT_PUBLIC_USDC_ID"] = $UsdcId
 $EnvVals["NEXT_PUBLIC_USTRY_ID"] = $UstryId
 $EnvVals["NEXT_PUBLIC_ETHERFUSE_ID"] = $EfId
+# Server-only secrets for the web route handlers (test USDC faucet, demo
+# controls). Testnet keys; never prefix them with NEXT_PUBLIC_.
+$EnvVals["USDC_ISSUER_SECRET"] = Secret "usdc-issuer"
+$EnvVals["DEMO_ADMIN_SECRET"] = Secret "deployer"
+$EnvVals["NAV_UPDATER_SECRET"] = Secret "nav-updater"
+$EnvVals["DEMO_MODE"] = "true"
 
 $OldLines = @()
 if (Test-Path $EnvFile) { $OldLines = @(Get-Content -Path $EnvFile) }

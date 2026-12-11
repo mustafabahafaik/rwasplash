@@ -57,11 +57,18 @@ export interface VaultContract {
   preview_withdraw_instant(args: { shares: bigint }, opts?: Opts): Tx<{ usdc: bigint; fee: bigint }>;
   deposit(args: { user: string; usdc_amount: bigint; min_shares: bigint }, opts?: Opts): Tx<bigint>;
   withdraw_instant(args: { user: string; shares: bigint; min_out: bigint }, opts?: Opts): Tx<bigint>;
+  /** Permissionless: pull the oracle NAV and accept or reject it (rejection does not panic). */
+  sync_nav(opts?: Opts): Tx<{ tag: "Accepted" | "Unchanged" | "Rejected" }>;
 }
 
 export interface EtherfuseContract {
   nav(opts?: Opts): Tx<{ nav: bigint; as_of: bigint }>;
+  /** Shared demo clock: ledger time + demo offset. */
   now(opts?: Opts): Tx<bigint>;
+  /** nav_updater only. Unbounded on purpose: the vault must refuse absurd values. */
+  set_nav(args: { nav: bigint; as_of: bigint }, opts?: Opts): Tx<void>;
+  /** Demo builds, admin only: move the clock `days` forward and accrue NAV at `apr_bps`. */
+  demo_advance(args: { days: number; apr_bps: number }, opts?: Opts): Tx<{ nav: bigint; as_of: bigint }>;
 }
 
 /** Signing options; omit them for read-only clients. */
