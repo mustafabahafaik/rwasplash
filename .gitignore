@@ -1,0 +1,8 @@
+target/
+node_modules/
+.next/
+.env.local
+.stellar/
+test_snapshots/
+.DS_Store
+.claude/settings.local.json

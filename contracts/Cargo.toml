@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["mock_etherfuse"]
+
+[workspace.dependencies]
+# If `stellar contract init` generates a different major version on your machine,
+# use that one here instead. soroban-sdk v28 needs stellar-cli v25.2.0 or newer.
+soroban-sdk = "28"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true

@@ -1,0 +1,8 @@
+{
+  "asOf": "2026-12-05",
+  "source": "DefiLlama RWA: Etherfuse US Treasury Notes (USTRY)",
+  "sourceUrl": "https://defillama.com/rwa/asset/ustry",
+  "ustryOnStellarUsd": 11160000,
+  "ustryInStellarDefiUsd": 0,
+  "note": "DefiLlama lists about $21 of USTRY active in DeFi, all of it on Solana (FluxBeam). None on Stellar."
+}

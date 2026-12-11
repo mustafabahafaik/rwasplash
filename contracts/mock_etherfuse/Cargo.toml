@@ -1,0 +1,19 @@
+[package]
+name = "mock-etherfuse"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[features]
+# Demo-only functions (shared clock warp + NAV accrual). Never enabled for mainnet builds.
+demo = []
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
