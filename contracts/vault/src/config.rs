@@ -3,16 +3,33 @@
 
 use soroban_sdk::contracttype;
 
-/// 1.0 with 7 decimals: NAV scale and token unit (USDC, USTRY, spUSD).
+/// 1.0 with 7 decimals: NAV scale and asset unit (USDC, USTRY). spUSD has
+/// `SHARE_DECIMALS` decimals.
 pub const SCALE: i128 = 10_000_000;
 pub const BPS: i128 = 10_000;
 pub const DAY: u64 = 86_400;
 
+/// Virtual share offset (10^3), see `Config::virtual_shares`.
+const VIRTUAL_SHARES: i128 = 1_000;
+
+/// Share token decimals = asset decimals + virtual offset decimals (7 + 3 = 10),
+/// the OpenZeppelin ERC-4626 convention. With the 10^3 virtual offset one USDC
+/// mints ~10^3 times more share units than USDC units, so 10 decimals make
+/// 100 USDC show as ~100 spUSD.
+pub const SHARE_DECIMALS: u32 = SCALE.ilog10() + VIRTUAL_SHARES.ilog10();
+
+// Both must be exact powers of ten for SHARE_DECIMALS to be meaningful.
+const _: () = assert!(
+    10_i128.pow(SCALE.ilog10()) == SCALE && 10_i128.pow(VIRTUAL_SHARES.ilog10()) == VIRTUAL_SHARES
+);
+
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
-    /// NAV and token decimals scale.
+    /// NAV and asset (USDC / USTRY) decimals scale.
     pub scale: i128,
+    /// spUSD decimals: asset decimals + virtual offset decimals.
+    pub share_decimals: u32,
     /// USDC kept liquid, in bps of total assets.
     pub buffer_target_bps: u32,
     /// `rebalance` only acts when the buffer is more than this far from target
@@ -47,6 +64,7 @@ pub struct Config {
 
 pub const CONFIG: Config = Config {
     scale: SCALE,
+    share_decimals: SHARE_DECIMALS,
     buffer_target_bps: 800,
     rebalance_band_bps: 200,
     min_rebalance: SCALE / 100, // 0.01 USDC
@@ -60,7 +78,7 @@ pub const CONFIG: Config = Config {
     nav_soft_drop_bps: 50,
     nav_hard_drop_bps: 500,
     min_deposit: SCALE, // 1 USDC
-    virtual_shares: 1_000,
+    virtual_shares: VIRTUAL_SHARES,
     dead_shares: 1_000,
 };
 

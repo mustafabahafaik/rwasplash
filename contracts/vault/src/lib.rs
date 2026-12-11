@@ -19,7 +19,7 @@ mod math;
 mod oracle;
 mod storage;
 
-pub use config::{Config, CONFIG, DAY, SCALE};
+pub use config::{Config, CONFIG, DAY, SCALE, SHARE_DECIMALS};
 pub use errors::VaultError;
 pub use oracle::NavData;
 pub use storage::{Book, Mode, NavRejectReason, SyncResult};
@@ -117,7 +117,7 @@ impl SavingsVault {
 
         Base::set_metadata(
             &e,
-            7,
+            SHARE_DECIMALS,
             String::from_str(&e, "RWASplash Savings Share"),
             String::from_str(&e, "spUSD"),
         );

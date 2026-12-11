@@ -153,7 +153,10 @@ fn constructor_sets_token_metadata_and_nav() {
         String::from_str(&t.env, "RWASplash Savings Share")
     );
     assert_eq!(t.shares().symbol(), String::from_str(&t.env, "spUSD"));
-    assert_eq!(t.shares().decimals(), 7);
+    // 7 asset decimals + 3 virtual-offset decimals (OZ convention).
+    assert_eq!(t.shares().decimals(), 10);
+    assert_eq!(SHARE_DECIMALS, 10);
+    assert_eq!(t.vault.config().share_decimals, 10);
     let n = t.vault.nav_info();
     assert_eq!(n.nav, NAV0);
     assert!(n.fresh);
@@ -161,6 +164,31 @@ fn constructor_sets_token_metadata_and_nav() {
     assert_eq!(t.vault.total_assets(), 0);
     assert_eq!(t.vault.now(), START);
     let _ = (&t.admin, &t.guardian);
+}
+
+#[test]
+fn deposit_100_usdc_shows_about_100_spusd_with_10_decimals() {
+    let t = setup();
+    let one_share = 10_i128.pow(t.shares().decimals());
+    assert_eq!(one_share, 10_000_000_000);
+
+    // First depositor: pays the 1_000 dead shares and 1 stroop of rounding.
+    let a = t.user(100 * ONE);
+    let sa = t.vault.deposit(&a, &(100 * ONE), &0);
+    assert_eq!(sa, 999_999_998_000); // 99.9999998000 spUSD
+    assert_eq!(sa / one_share, 99);
+    assert!(sa > 100 * one_share - one_share / 1_000); // within 0.001 spUSD of 100
+
+    // Any later depositor at the same NAV: also ~100 spUSD for 100 USDC.
+    let b = t.user(100 * ONE);
+    let sb = t.vault.deposit(&b, &(100 * ONE), &0);
+    assert!(sb <= 100 * one_share);
+    assert!(sb > 100 * one_share - one_share / 1_000);
+
+    // And 1 spUSD is worth ~1 USDC.
+    let v = t.vault.value_of(&one_share);
+    assert!(v <= ONE && v > ONE - 10);
+    t.check_invariants();
 }
 
 #[test]
