@@ -60,6 +60,10 @@ pub struct Config {
     pub virtual_shares: i128,
     /// Shares locked forever in the vault on the first deposit.
     pub dead_shares: i128,
+    /// Smallest queued withdrawal (USDC value at request time).
+    pub min_withdraw_request: i128,
+    /// Open queue requests (pending or settled, not yet claimed) per address.
+    pub max_open_requests: u32,
 }
 
 pub const CONFIG: Config = Config {
@@ -80,6 +84,8 @@ pub const CONFIG: Config = Config {
     min_deposit: SCALE, // 1 USDC
     virtual_shares: VIRTUAL_SHARES,
     dead_shares: 1_000,
+    min_withdraw_request: SCALE, // 1 USDC
+    max_open_requests: 3,
 };
 
 // Ledger TTL (about 5 s per ledger).

@@ -10,7 +10,14 @@
 //! - Rounding always favors the vault.
 //! - Immutable: there is no upgrade entry point.
 //!
-//! Must items only. Queue, pause, fees, rewards and buy_ustry come later.
+//! - Withdrawal queue: `request_withdraw` escrows shares and records their
+//!   value; `process_queue` (permissionless) settles FIFO, redeeming USTRY
+//!   when the buffer is short; `claim` pays the owner once. Payout =
+//!   min(value at request, value at settlement).
+//! - Guardian `pause` stops deposits and instant exits only. The queue
+//!   (request / process / claim) can never be paused.
+//!
+//! Fees, rewards and buy_ustry come later.
 
 mod config;
 mod errors;
@@ -22,20 +29,23 @@ mod storage;
 pub use config::{Config, CONFIG, DAY, SCALE, SHARE_DECIMALS};
 pub use errors::VaultError;
 pub use oracle::NavData;
-pub use storage::{Book, Mode, NavRejectReason, SyncResult};
+pub use storage::{Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, WithdrawRequest};
 
-use events::{Deposit, ModeChanged, NavRejected, NavSynced, Rebalanced, WithdrawInstant};
+use events::{
+    Deposit, ModeChanged, NavRejected, NavSynced, Paused, Rebalanced, Unpaused, WithdrawClaimed,
+    WithdrawInstant, WithdrawRequested, WithdrawSettled,
+};
 use oracle::OracleClient;
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractimpl, contracttype, panic_with_error, token, vec, Address, Env, IntoVal,
-    MuxedAddress, String, Symbol,
+    MuxedAddress, String, Symbol, Vec,
 };
 use stellar_tokens::fungible::{
     burnable::{emit_burn, FungibleBurnable},
     combinations::Compose,
     total_supply::{decrease_total_supply, total_supply, FungibleTotalSupply, TotalSupply},
-    Base, FungibleToken,
+    emit_transfer, Base, FungibleToken,
 };
 use storage::{DayUsage, Roles, Tokens};
 
@@ -73,6 +83,30 @@ pub struct WithdrawPreview {
     /// USDC paid to the user (after fee).
     pub usdc: i128,
     pub fee: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueueInfo {
+    /// Next id `process_queue` will settle.
+    pub head: u64,
+    /// Id the next request will get.
+    pub next_id: u64,
+    /// Requests waiting for settlement (`next_id - head`).
+    pub pending_count: u64,
+    /// Value at request time of the pending requests.
+    pub pending_usdc: i128,
+    /// USDC reserved for settled, unclaimed requests.
+    pub reserved_usdc: i128,
+    /// pending + reserved: both are excluded from `total_assets`.
+    pub reserved_claims: i128,
+    /// spUSD held in escrow for pending requests.
+    pub escrowed_shares: i128,
+    /// Liquid USDC not reserved (what instant exits and settlements draw on).
+    pub buffer: i128,
+    pub min_request: i128,
+    pub max_open_per_user: u32,
+    pub paused: bool,
 }
 
 #[contract]
@@ -213,7 +247,7 @@ impl SavingsVault {
         if shares < 0 {
             panic_with_error!(&e, VaultError::InvalidAmount);
         }
-        math::assets_for_shares(&e, shares, total_supply(&e), total_assets(&e))
+        math::assets_for_shares(&e, shares, active_supply(&e), total_assets(&e))
     }
 
     /// Shares a deposit of `usdc` would mint (upper bound: the real deposit
@@ -222,7 +256,7 @@ impl SavingsVault {
         if usdc < 0 {
             panic_with_error!(&e, VaultError::InvalidAmount);
         }
-        let supply = total_supply(&e);
+        let supply = active_supply(&e);
         let s = math::shares_for_assets(&e, usdc, supply, total_assets(&e));
         if supply == 0 {
             if s > CONFIG.dead_shares {
@@ -311,6 +345,7 @@ impl SavingsVault {
     pub fn deposit(e: Env, user: Address, usdc_amount: i128, min_shares: i128) -> i128 {
         user.require_auth();
         storage::bump_instance(&e);
+        require_not_paused(&e);
         if storage::mode(&e) != Mode::Normal {
             panic_with_error!(&e, VaultError::ExitOnly);
         }
@@ -319,7 +354,7 @@ impl SavingsVault {
             panic_with_error!(&e, VaultError::BelowMinDeposit);
         }
 
-        let supply = total_supply(&e);
+        let supply = active_supply(&e);
         let ta_before = total_assets(&e);
 
         let t = storage::tokens(&e);
@@ -369,6 +404,7 @@ impl SavingsVault {
     pub fn withdraw_instant(e: Env, user: Address, shares: i128, min_out: i128) -> i128 {
         user.require_auth();
         storage::bump_instance(&e);
+        require_not_paused(&e);
         require_fresh(&e);
         if shares <= 0 {
             panic_with_error!(&e, VaultError::InvalidAmount);
@@ -425,6 +461,256 @@ impl SavingsVault {
         q.usdc
     }
 
+    // ------------------------------------------------------------ withdrawal queue
+    // None of these check `paused`: the guardian can never block the queue.
+
+    /// Queue a withdrawal of `shares`. The shares move into the vault's escrow
+    /// (burned at settlement) and their current value is recorded as the cap
+    /// on the payout. Price-neutral: the value leaves `total_assets` and the
+    /// shares leave the price supply together.
+    pub fn request_withdraw(e: Env, user: Address, shares: i128) -> u64 {
+        user.require_auth();
+        storage::bump_instance(&e);
+        if shares <= 0 {
+            panic_with_error!(&e, VaultError::InvalidAmount);
+        }
+        let mut open = storage::user_requests(&e, &user);
+        if open.len() >= CONFIG.max_open_requests {
+            panic_with_error!(&e, VaultError::TooManyRequests);
+        }
+        let value = math::assets_for_shares(&e, shares, active_supply(&e), total_assets(&e));
+        if value < CONFIG.min_withdraw_request {
+            panic_with_error!(&e, VaultError::BelowMinWithdraw);
+        }
+
+        // Escrow: plain share transfer user -> vault (the user already authorized).
+        let me = e.current_contract_address();
+        Base::update(&e, Some(&user), Some(&me), shares);
+        emit_transfer(&e, &user, &me, None, shares);
+
+        let mut q = storage::queue(&e);
+        let id = q.next_id;
+        q.next_id += 1;
+        q.escrowed = math::add(&e, q.escrowed, shares);
+        storage::set_queue(&e, &q);
+
+        let mut b = storage::book(&e);
+        b.pending = math::add(&e, b.pending, value);
+        storage::set_book(&e, &b);
+
+        storage::set_request(
+            &e,
+            &WithdrawRequest {
+                id,
+                owner: user.clone(),
+                shares,
+                value_at_request: value,
+                requested_at: now(&e),
+                status: RequestStatus::Pending,
+                payout: 0,
+                settled_at: 0,
+            },
+        );
+        open.push_back(id);
+        storage::set_user_requests(&e, &user, &open);
+
+        WithdrawRequested {
+            user,
+            id,
+            shares,
+            usdc: value,
+        }
+        .publish(&e);
+        id
+    }
+
+    /// Permissionless. Settles up to `max_items` pending requests in FIFO
+    /// order. Payout = min(value at request, value at settlement), where the
+    /// value at settlement prices the escrowed shares like every other share.
+    /// When the liquid buffer is short, USTRY is redeemed at the issuer (only
+    /// while the oracle publishes the NAV the vault accepted). Stops at the
+    /// first request it cannot pay, so the order is never skipped. Needs a
+    /// fresh NAV (the payout is priced with it). Returns the number settled.
+    pub fn process_queue(e: Env, max_items: u32) -> u32 {
+        storage::bump_instance(&e);
+        require_fresh(&e);
+        let nav = storage::nav(&e).nav;
+        let can_redeem = oracle(&e).nav().nav == nav;
+        let me = e.current_contract_address();
+        let mut q = storage::queue(&e);
+        let mut done: u32 = 0;
+
+        while done < max_items && q.head < q.next_id {
+            let mut r = match storage::request(&e, q.head) {
+                Some(r) if r.status == RequestStatus::Pending => r,
+                _ => {
+                    q.head += 1;
+                    continue;
+                }
+            };
+
+            let value_now =
+                math::assets_for_shares(&e, r.shares, total_supply(&e), unsettled_assets(&e));
+            let mut payout = r.value_at_request.min(value_now);
+
+            let mut b = storage::book(&e);
+            let liquid = math::sub(&e, b.usdc, b.reserved);
+            if payout > liquid {
+                if !can_redeem || b.ustry <= 0 {
+                    break;
+                }
+                let amount = math::ustry_for_value(&e, payout - liquid, nav).min(b.ustry);
+                // Rounding lost in this redemption (book value floor vs the
+                // issuer's floor, at most a stroop) is paid by the request
+                // that needed it, never by the remaining holders.
+                let before = unsettled_assets(&e);
+                redeem_ustry(&e, amount);
+                let loss = (before - unsettled_assets(&e)).max(0);
+                payout = (payout - loss).max(0);
+                b = storage::book(&e);
+                if payout > math::sub(&e, b.usdc, b.reserved) {
+                    break;
+                }
+            }
+
+            burn_shares(&e, &me, r.shares);
+            q.escrowed = math::sub(&e, q.escrowed, r.shares);
+            q.head += 1;
+            storage::set_queue(&e, &q);
+
+            // The request's value leaves `pending`; the payout becomes a
+            // USDC reservation; any difference stays with the other holders.
+            b.pending = math::sub(&e, b.pending, r.value_at_request);
+            b.reserved = math::add(&e, b.reserved, payout);
+            storage::set_book(&e, &b);
+
+            r.status = RequestStatus::Settled;
+            r.payout = payout;
+            r.settled_at = now(&e);
+            storage::set_request(&e, &r);
+
+            WithdrawSettled {
+                user: r.owner.clone(),
+                id: r.id,
+                shares: r.shares,
+                value_at_request: r.value_at_request,
+                value_at_settlement: value_now,
+                payout,
+            }
+            .publish(&e);
+            done += 1;
+        }
+        storage::set_queue(&e, &q);
+        done
+    }
+
+    /// Pays a settled request to its owner, once. Only the owner can claim.
+    pub fn claim(e: Env, id: u64) -> i128 {
+        storage::bump_instance(&e);
+        let mut r = match storage::request(&e, id) {
+            Some(r) => r,
+            None => panic_with_error!(&e, VaultError::RequestNotFound),
+        };
+        r.owner.require_auth();
+        match r.status {
+            RequestStatus::Pending => panic_with_error!(&e, VaultError::NotSettled),
+            RequestStatus::Claimed => panic_with_error!(&e, VaultError::AlreadyClaimed),
+            RequestStatus::Settled => {}
+        }
+
+        // Effects, then the outgoing transfer.
+        let mut b = storage::book(&e);
+        b.usdc = math::sub(&e, b.usdc, r.payout);
+        b.reserved = math::sub(&e, b.reserved, r.payout);
+        storage::set_book(&e, &b);
+        r.status = RequestStatus::Claimed;
+        storage::set_request(&e, &r);
+
+        let open = storage::user_requests(&e, &r.owner);
+        let mut rest: Vec<u64> = Vec::new(&e);
+        for x in open.iter() {
+            if x != id {
+                rest.push_back(x);
+            }
+        }
+        storage::set_user_requests(&e, &r.owner, &rest);
+
+        if r.payout > 0 {
+            let t = storage::tokens(&e);
+            token::TokenClient::new(&e, &t.usdc).transfer(
+                &e.current_contract_address(),
+                &r.owner,
+                &r.payout,
+            );
+        }
+        WithdrawClaimed {
+            user: r.owner.clone(),
+            id,
+            usdc: r.payout,
+        }
+        .publish(&e);
+        r.payout
+    }
+
+    pub fn queue_info(e: Env) -> QueueInfo {
+        let q = storage::queue(&e);
+        let b = storage::book(&e);
+        QueueInfo {
+            head: q.head,
+            next_id: q.next_id,
+            pending_count: q.next_id - q.head,
+            pending_usdc: b.pending,
+            reserved_usdc: b.reserved,
+            reserved_claims: math::add(&e, b.pending, b.reserved),
+            escrowed_shares: q.escrowed,
+            buffer: math::sub(&e, b.usdc, b.reserved),
+            min_request: CONFIG.min_withdraw_request,
+            max_open_per_user: CONFIG.max_open_requests,
+            paused: storage::paused(&e),
+        }
+    }
+
+    /// Open requests of `user` (pending or settled, not yet claimed), oldest first.
+    pub fn user_requests(e: Env, user: Address) -> Vec<WithdrawRequest> {
+        let mut out = Vec::new(&e);
+        for id in storage::user_requests(&e, &user).iter() {
+            if let Some(r) = storage::request(&e, id) {
+                out.push_back(r);
+            }
+        }
+        out
+    }
+
+    pub fn withdraw_request(e: Env, id: u64) -> WithdrawRequest {
+        match storage::request(&e, id) {
+            Some(r) => r,
+            None => panic_with_error!(&e, VaultError::RequestNotFound),
+        }
+    }
+
+    // ------------------------------------------------------------ guardian
+
+    /// Stops deposits and instant exits (and later buy_ustry). Never the queue.
+    pub fn pause(e: Env) {
+        let guardian = storage::roles(&e).guardian;
+        guardian.require_auth();
+        storage::bump_instance(&e);
+        storage::set_paused(&e, true);
+        Paused { by: guardian }.publish(&e);
+    }
+
+    pub fn unpause(e: Env) {
+        let guardian = storage::roles(&e).guardian;
+        guardian.require_auth();
+        storage::bump_instance(&e);
+        storage::set_paused(&e, false);
+        Unpaused { by: guardian }.publish(&e);
+    }
+
+    pub fn paused(e: Env) -> bool {
+        storage::paused(&e)
+    }
+
     /// Permissionless. Moves the USDC buffer back toward its target by
     /// subscribing the excess into USTRY or redeeming USTRY to refill it.
     /// Does nothing while the oracle publishes a NAV other than the accepted
@@ -453,11 +739,32 @@ fn now(e: &Env) -> u64 {
     e.ledger().timestamp()
 }
 
+/// Assets not owed to anyone: gross minus settled claims, minus pending
+/// requests (at their request-time value). Never below 0.
 fn total_assets(e: &Env) -> i128 {
+    let b = storage::book(e);
+    (unsettled_assets(e) - b.pending).max(0)
+}
+
+/// usdc + ustry * nav - reserved: everything that still backs shares,
+/// including the escrowed shares of pending requests.
+fn unsettled_assets(e: &Env) -> i128 {
     let b = storage::book(e);
     let n = storage::nav(e);
     let gross = math::add(e, b.usdc, math::ustry_value(e, b.ustry, n.nav));
     math::sub(e, gross, b.reserved)
+}
+
+/// Supply used for the share price: escrowed queue shares are excluded,
+/// just as their value is excluded from `total_assets`.
+fn active_supply(e: &Env) -> i128 {
+    math::sub(e, total_supply(e), storage::queue(e).escrowed)
+}
+
+fn require_not_paused(e: &Env) {
+    if storage::paused(e) {
+        panic_with_error!(e, VaultError::Paused);
+    }
 }
 
 fn is_fresh(n: &NavData, now: u64) -> bool {
@@ -516,7 +823,7 @@ fn set_mode(e: &Env, m: Mode) {
 }
 
 fn instant_quote(e: &Env, shares: i128, ta: i128) -> WithdrawPreview {
-    let gross = math::assets_for_shares(e, shares, total_supply(e), ta);
+    let gross = math::assets_for_shares(e, shares, active_supply(e), ta);
     let fee = math::bps_ceil(e, gross, CONFIG.exit_fee_bps);
     WithdrawPreview {
         usdc: gross - fee,
@@ -587,28 +894,39 @@ fn rebalance_internal(e: &Env) {
         if amount <= 0 {
             return;
         }
-        e.authorize_as_current_contract(vec![
-            e,
-            InvokerContractAuthEntry::Contract(SubContractInvocation {
-                context: ContractContext {
-                    contract: t.ustry.clone(),
-                    fn_name: Symbol::new(e, "burn"),
-                    args: (me.clone(), amount).into_val(e),
-                },
-                sub_invocations: vec![e],
-            }),
-        ]);
-        let got = o.redeem(&me, &amount);
-        b.ustry -= amount;
-        b.usdc = math::add(e, b.usdc, got);
-        storage::set_book(e, &b);
-        Rebalanced {
-            usdc_in: 0,
-            usdc_out: got,
-            ustry_delta: -amount,
-        }
-        .publish(e);
+        redeem_ustry(e, amount);
     }
+}
+
+/// Sell `amount` USTRY back to the issuer at its NAV and book the USDC.
+/// The issuer burns the vault's USTRY, which needs the vault's authorization
+/// for that nested call.
+fn redeem_ustry(e: &Env, amount: i128) -> i128 {
+    let t = storage::tokens(e);
+    let me = e.current_contract_address();
+    e.authorize_as_current_contract(vec![
+        e,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: t.ustry.clone(),
+                fn_name: Symbol::new(e, "burn"),
+                args: (me.clone(), amount).into_val(e),
+            },
+            sub_invocations: vec![e],
+        }),
+    ]);
+    let got = oracle(e).redeem(&me, &amount);
+    let mut b = storage::book(e);
+    b.ustry = math::sub(e, b.ustry, amount);
+    b.usdc = math::add(e, b.usdc, got);
+    storage::set_book(e, &b);
+    Rebalanced {
+        usdc_in: 0,
+        usdc_out: got,
+        ustry_delta: -amount,
+    }
+    .publish(e);
+    got
 }
 
 mod test;

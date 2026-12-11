@@ -53,3 +53,48 @@ pub struct Rebalanced {
     pub usdc_out: i128,
     pub ustry_delta: i128,
 }
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WithdrawRequested {
+    #[topic]
+    pub user: Address,
+    pub id: u64,
+    pub shares: i128,
+    /// USDC value at request time (cap on the payout).
+    pub usdc: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WithdrawSettled {
+    #[topic]
+    pub user: Address,
+    pub id: u64,
+    pub shares: i128,
+    pub value_at_request: i128,
+    pub value_at_settlement: i128,
+    /// min(value_at_request, value_at_settlement), reserved for `claim`.
+    pub payout: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WithdrawClaimed {
+    #[topic]
+    pub user: Address,
+    pub id: u64,
+    pub usdc: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Paused {
+    pub by: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Unpaused {
+    pub by: Address,
+}

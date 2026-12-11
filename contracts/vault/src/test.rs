@@ -47,9 +47,27 @@ impl<'a> T<'a> {
     fn supply(&self) -> i128 {
         self.vault.total_supply()
     }
+    /// Supply used for the share price: total minus queue escrow.
+    fn active_supply(&self) -> i128 {
+        self.supply() - self.vault.queue_info().escrowed_shares
+    }
     /// Shares worth (gross, before fee) at most `usdc`.
     fn shares_worth(&self, usdc: i128) -> i128 {
-        usdc * (self.supply() + V) / (self.vault.total_assets() + 1)
+        usdc * (self.active_supply() + V) / (self.vault.total_assets() + 1)
+    }
+    /// Move the clock `days` forward and accrue NAV at `apr_bps`, then sync.
+    fn advance_days(&self, days: u32, apr_bps: u32) {
+        #[cfg(feature = "demo")]
+        self.ef.demo_advance(&days, &apr_bps);
+        #[cfg(not(feature = "demo"))]
+        {
+            let t = self.env.ledger().timestamp() + days as u64 * DAY;
+            self.env.ledger().set_timestamp(t);
+            let n = self.ef.nav().nav;
+            let grown = n + n * apr_bps as i128 * days as i128 / (10_000 * 365);
+            self.ef.set_nav(&grown, &t);
+        }
+        assert_eq!(self.vault.sync_nav(), SyncResult::Accepted);
     }
     /// Move the clock forward without changing the NAV value, then sync.
     fn next_day(&self) {
@@ -73,19 +91,26 @@ impl<'a> T<'a> {
     fn check_invariants(&self) {
         let ta = self.vault.total_assets();
         let b = self.vault.accounting();
-        // 1. value of all shares <= total assets; accounting <= real balances.
-        assert!(self.vault.value_of(&self.supply()) <= ta);
+        // 1. value of all (non-escrowed) shares <= total assets; accounting <= real balances.
+        assert!(self.vault.value_of(&self.active_supply()) <= ta);
         assert!(b.usdc <= self.usdc().balance(&self.vault.address));
         assert!(b.ustry <= self.ustry().balance(&self.vault.address));
-        // 2. buffer >= reserved claims >= 0.
+        // 2. buffer >= reserved claims >= 0. Settled claims are held in USDC;
+        //    pending requests are covered by the assets that still back them.
         assert!(b.reserved >= 0 && b.usdc >= b.reserved);
+        let q = self.vault.queue_info();
+        assert!(q.pending_usdc >= 0 && q.reserved_claims == q.pending_usdc + q.reserved_usdc);
+        let gross = b.usdc + b.ustry * self.vault.nav_info().nav / SCALE;
+        assert!(q.reserved_claims <= gross);
+        // Escrowed shares are really held by the vault.
+        assert!(self.shares().balance(&self.vault.address) >= q.escrowed_shares);
         // 5. daily used <= cap.
         let bi = self.vault.buffer_info();
         assert!(bi.used_today <= bi.daily_cap);
     }
     /// Share price as (total_assets + 1, supply + V).
     fn price(&self) -> (i128, i128) {
-        (self.vault.total_assets() + 1, self.supply() + V)
+        (self.vault.total_assets() + 1, self.active_supply() + V)
     }
 }
 
@@ -695,4 +720,299 @@ fn stale_nav_blocks_deposit_and_instant_exit() {
     t.vault.deposit(&u, &(10 * ONE), &0);
     t.vault.withdraw_instant(&u, &(s / 1_000), &0);
     t.check_invariants();
+}
+
+// ---------------------------------------------------------------- withdrawal queue
+
+/// Ids of requests that are no longer pending, in id order.
+fn settled_ids(t: &T) -> std::vec::Vec<u64> {
+    let mut out = std::vec::Vec::new();
+    for id in 0..t.vault.queue_info().next_id {
+        let r = t.vault.withdraw_request(&id);
+        if r.status != RequestStatus::Pending {
+            out.push(r.id);
+        }
+    }
+    out
+}
+
+#[test]
+fn request_escrows_shares_and_is_price_neutral() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    let sa = t.vault.deposit(&a, &(1_000 * ONE), &0);
+    let before = t.price();
+    let value = t.vault.value_of(&(sa / 2));
+
+    let id = t.vault.request_withdraw(&a, &(sa / 2));
+    assert_eq!(id, 0);
+    assert_eq!(t.shares().balance(&a), sa - sa / 2);
+    let r = t.vault.withdraw_request(&id);
+    assert_eq!(r.status, RequestStatus::Pending);
+    assert_eq!(r.value_at_request, value);
+    let q = t.vault.queue_info();
+    assert_eq!((q.pending_count, q.pending_usdc, q.escrowed_shares), (1, value, sa / 2));
+    assert_price_not_lower(before, t.price());
+    t.check_invariants();
+}
+
+#[test]
+fn queue_is_fifo_and_never_skips() {
+    let t = setup();
+    let big = t.user(1_000 * ONE);
+    let small = t.user(1_000 * ONE);
+    let sb = t.vault.deposit(&big, &(1_000 * ONE), &0);
+    let ss = t.vault.deposit(&small, &(1_000 * ONE), &0);
+    let buffer = t.vault.queue_info().buffer;
+
+    // id 0 needs more than the buffer, id 1 would fit in it.
+    let id0 = t.vault.request_withdraw(&big, &(sb / 2));
+    let id1 = t.vault.request_withdraw(&small, &t.shares_worth(10 * ONE));
+    assert!(t.vault.withdraw_request(&id0).value_at_request > buffer);
+    assert!(t.vault.withdraw_request(&id1).value_at_request < buffer);
+
+    // Oracle publishes a NAV the vault has not accepted yet: no redemptions,
+    // so id 0 cannot be paid, and id 1 must wait behind it.
+    t.post_nav(NAV0 + 2);
+    assert_eq!(t.vault.process_queue(&10), 0);
+    assert_eq!(t.vault.queue_info().head, 0);
+    assert_eq!(t.vault.withdraw_request(&id1).status, RequestStatus::Pending);
+    t.check_invariants();
+
+    // Once the NAV is accepted, USTRY is redeemed and both settle in order.
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.process_queue(&1), 1);
+    assert_eq!(settled_ids(&t), [id0]);
+    t.check_invariants();
+    assert_eq!(t.vault.process_queue(&1), 1);
+    assert_eq!(settled_ids(&t), [id0, id1]);
+    assert_eq!(t.vault.queue_info().pending_count, 0);
+    assert_eq!(t.vault.process_queue(&5), 0);
+    let _ = ss;
+    t.check_invariants();
+}
+
+#[test]
+fn each_request_is_claimed_once_by_its_owner() {
+    let t = setup();
+    let a = t.user(500 * ONE);
+    let sa = t.vault.deposit(&a, &(500 * ONE), &0);
+    let id = t.vault.request_withdraw(&a, &(sa / 5));
+
+    assert_eq!(t.vault.try_claim(&id), Err(Ok(err(VaultError::NotSettled))));
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let r = t.vault.withdraw_request(&id);
+    assert_eq!(r.status, RequestStatus::Settled);
+    assert_eq!(t.vault.queue_info().reserved_usdc, r.payout);
+    t.check_invariants();
+
+    // Someone else cannot claim it: only the owner's auth is accepted.
+    let thief = Address::generate(&t.env);
+    t.env.mock_auths(&[MockAuth {
+        address: &thief,
+        invoke: &MockAuthInvoke {
+            contract: &t.vault.address,
+            fn_name: "claim",
+            args: (id,).into_val(&t.env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.vault.try_claim(&id).is_err());
+    t.env.mock_all_auths();
+
+    let usdc_before = t.usdc().balance(&a);
+    assert_eq!(t.vault.claim(&id), r.payout);
+    assert_eq!(t.env.auths()[0].0, a, "claim must be authorized by the owner");
+    assert_eq!(t.usdc().balance(&a), usdc_before + r.payout);
+    assert_eq!(t.vault.withdraw_request(&id).status, RequestStatus::Claimed);
+    assert_eq!(t.vault.queue_info().reserved_usdc, 0);
+    assert_eq!(t.vault.user_requests(&a).len(), 0);
+
+    assert_eq!(t.vault.try_claim(&id), Err(Ok(err(VaultError::AlreadyClaimed))));
+    assert_eq!(t.vault.try_claim(&99), Err(Ok(err(VaultError::RequestNotFound))));
+    assert_eq!(t.usdc().balance(&a), usdc_before + r.payout);
+    t.check_invariants();
+}
+
+#[test]
+fn payout_is_lower_value_when_nav_falls() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    let sa = t.vault.deposit(&a, &(1_000 * ONE), &0);
+    let id = t.vault.request_withdraw(&a, &(sa / 2));
+    let at_request = t.vault.withdraw_request(&id).value_at_request;
+
+    t.post_nav(NAV0 - NAV0 * 40 / 10_000); // -40 bps: accepted, still Normal
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.mode(), Mode::Normal);
+    t.check_invariants();
+
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let r = t.vault.withdraw_request(&id);
+    assert!(r.payout < at_request, "NAV fell: the lower settlement value is paid");
+    assert!(r.payout > at_request * 9_950 / 10_000);
+    assert_eq!(t.vault.claim(&id), r.payout);
+    t.check_invariants();
+}
+
+#[test]
+fn payout_is_capped_at_request_value_when_nav_rises() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    let b = t.user(1_000 * ONE);
+    let sa = t.vault.deposit(&a, &(1_000 * ONE), &0);
+    let sb = t.vault.deposit(&b, &(1_000 * ONE), &0);
+    let id = t.vault.request_withdraw(&a, &(sa / 2));
+    let at_request = t.vault.withdraw_request(&id).value_at_request;
+    let b_before = t.vault.value_of(&sb);
+
+    t.advance_days(30, 350);
+    t.check_invariants();
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let r = t.vault.withdraw_request(&id);
+    // NAV rose: the request-time value is paid, minus at most 1 stroop of
+    // rounding from the USTRY redemption this request needed (vault-favoring).
+    assert!(r.payout <= at_request && r.payout >= at_request - 1, "request-time value is paid");
+    // The pending request's share of the gain went to the remaining holders.
+    assert!(t.vault.value_of(&sb) > b_before);
+    assert_eq!(t.vault.claim(&id), r.payout);
+    t.check_invariants();
+}
+
+#[test]
+fn queue_runs_while_paused_and_only_guardian_pauses() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    let sa = t.vault.deposit(&a, &(500 * ONE), &0);
+
+    // A stranger cannot pause.
+    let stranger = Address::generate(&t.env);
+    t.env.mock_auths(&[MockAuth {
+        address: &stranger,
+        invoke: &MockAuthInvoke {
+            contract: &t.vault.address,
+            fn_name: "pause",
+            args: ().into_val(&t.env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.vault.try_pause().is_err());
+    t.env.mock_all_auths();
+
+    t.vault.pause();
+    assert_eq!(t.env.auths()[0].0, t.guardian, "pause must be authorized by the guardian");
+    assert!(t.vault.paused());
+    assert!(t.vault.queue_info().paused);
+
+    // Deposits and instant exits stop...
+    assert_eq!(t.vault.try_deposit(&a, &(10 * ONE), &0), Err(Ok(err(VaultError::Paused))));
+    assert_eq!(
+        t.vault.try_withdraw_instant(&a, &t.shares_worth(ONE), &0),
+        Err(Ok(err(VaultError::Paused)))
+    );
+    // ...the queue never does.
+    let id = t.vault.request_withdraw(&a, &(sa / 10));
+    assert_eq!(t.vault.process_queue(&10), 1);
+    assert!(t.vault.claim(&id) > 0);
+    t.check_invariants();
+
+    t.vault.unpause();
+    assert_eq!(t.env.auths()[0].0, t.guardian);
+    assert!(!t.vault.paused());
+    t.vault.deposit(&a, &(10 * ONE), &0);
+    t.check_invariants();
+}
+
+#[test]
+fn fourth_open_request_and_tiny_request_are_rejected() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    t.vault.deposit(&a, &(1_000 * ONE), &0);
+    let ten = t.shares_worth(10 * ONE);
+
+    assert_eq!(
+        t.vault.try_request_withdraw(&a, &t.shares_worth(ONE / 2)),
+        Err(Ok(err(VaultError::BelowMinWithdraw)))
+    );
+    assert_eq!(t.vault.try_request_withdraw(&a, &0), Err(Ok(err(VaultError::InvalidAmount))));
+
+    let id0 = t.vault.request_withdraw(&a, &ten);
+    t.vault.request_withdraw(&a, &ten);
+    t.vault.request_withdraw(&a, &ten);
+    assert_eq!(t.vault.user_requests(&a).len(), 3);
+    assert_eq!(
+        t.vault.try_request_withdraw(&a, &ten),
+        Err(Ok(err(VaultError::TooManyRequests)))
+    );
+
+    // Settled but unclaimed requests still count as open...
+    assert_eq!(t.vault.process_queue(&1), 1);
+    assert_eq!(
+        t.vault.try_request_withdraw(&a, &ten),
+        Err(Ok(err(VaultError::TooManyRequests)))
+    );
+    // ...until claimed.
+    t.vault.claim(&id0);
+    assert_eq!(t.vault.user_requests(&a).len(), 2);
+    t.vault.request_withdraw(&a, &ten);
+    t.check_invariants();
+}
+
+#[test]
+fn invariants_hold_through_mixed_queue_activity() {
+    let t = setup();
+    let users: std::vec::Vec<Address> = (0..4).map(|_| t.user(5_000 * ONE)).collect();
+    for u in &users {
+        t.vault.deposit(u, &(2_000 * ONE), &0);
+        t.check_invariants();
+    }
+    let mut ids = std::vec::Vec::new();
+    for (i, u) in users.iter().enumerate() {
+        let before = t.price();
+        let s = t.shares().balance(u) / (i as i128 + 2);
+        ids.push(t.vault.request_withdraw(u, &s));
+        assert_price_not_lower(before, t.price());
+        t.check_invariants();
+    }
+
+    // Instant exit and a deposit while requests are pending.
+    t.vault.withdraw_instant(&users[0], &t.shares_worth(5 * ONE), &0);
+    t.check_invariants();
+    t.vault.deposit(&users[1], &(100 * ONE), &0);
+    t.check_invariants();
+
+    // Partial processing, a NAV rise, the rest.
+    let before = t.price();
+    assert_eq!(t.vault.process_queue(&2), 2);
+    assert_price_not_lower(before, t.price());
+    t.check_invariants();
+    t.advance_days(7, 350);
+    t.check_invariants();
+    assert_eq!(t.vault.process_queue(&10), 2);
+    t.check_invariants();
+
+    for (u, id) in users.iter().zip(ids.iter()) {
+        let r = t.vault.withdraw_request(id);
+        assert!(r.payout <= r.value_at_request);
+        let before = t.usdc().balance(u);
+        assert_eq!(t.vault.claim(id), r.payout);
+        assert_eq!(t.usdc().balance(u), before + r.payout);
+        t.check_invariants();
+    }
+    let q = t.vault.queue_info();
+    assert_eq!((q.pending_usdc, q.reserved_usdc, q.escrowed_shares), (0, 0, 0));
+
+    // Everyone exits through the queue: nobody gets more than they put in.
+    for u in &users {
+        let s = t.shares().balance(u);
+        if t.vault.value_of(&s) >= ONE {
+            let id = t.vault.request_withdraw(u, &s);
+            t.vault.process_queue(&10);
+            t.vault.claim(&id);
+            t.check_invariants();
+        }
+    }
+    for u in &users {
+        assert!(t.usdc().balance(u) <= 5_000 * ONE + 5 * ONE);
+    }
 }

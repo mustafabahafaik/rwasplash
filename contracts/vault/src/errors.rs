@@ -28,4 +28,15 @@ pub enum VaultError {
     NoNewNav = 14,
     /// guardian_accept_nav: only drops can be force-accepted.
     NotADrop = 15,
+    /// The guardian paused deposits and instant exits (the queue stays open).
+    Paused = 16,
+    /// A queued withdrawal must be worth at least `min_withdraw_request`.
+    BelowMinWithdraw = 17,
+    /// The address already has `max_open_requests` open queue requests.
+    TooManyRequests = 18,
+    RequestNotFound = 19,
+    /// claim: the request has not been settled by `process_queue` yet.
+    NotSettled = 20,
+    /// claim: the request was already paid out.
+    AlreadyClaimed = 21,
 }
