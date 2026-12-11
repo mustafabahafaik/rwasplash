@@ -1,0 +1,667 @@
+#![cfg(test)]
+extern crate std;
+
+use super::*;
+use mock_etherfuse::{MockEtherfuse, MockEtherfuseClient};
+use soroban_sdk::{
+    testutils::{Address as _, Events as _, Ledger, MockAuth, MockAuthInvoke},
+    token::{StellarAssetClient, TokenClient},
+    Address, Env, Event as _, IntoVal,
+};
+
+const ONE: i128 = SCALE; // 1.0 USDC / USTRY / NAV
+const START: u64 = 1_000_000;
+const NAV0: i128 = 10_700_000; // 1.07
+const V: i128 = 1_000; // virtual shares
+
+fn err(e: VaultError) -> soroban_sdk::Error {
+    e.into()
+}
+
+struct T<'a> {
+    env: Env,
+    admin: Address,
+    guardian: Address,
+    usdc: Address,
+    ustry: Address,
+    ef: MockEtherfuseClient<'a>,
+    vault: SavingsVaultClient<'a>,
+}
+
+impl<'a> T<'a> {
+    fn usdc(&self) -> TokenClient<'a> {
+        TokenClient::new(&self.env, &self.usdc)
+    }
+    fn ustry(&self) -> TokenClient<'a> {
+        TokenClient::new(&self.env, &self.ustry)
+    }
+    /// The vault's SEP-41 share token interface.
+    fn shares(&self) -> TokenClient<'a> {
+        TokenClient::new(&self.env, &self.vault.address)
+    }
+    fn user(&self, usdc: i128) -> Address {
+        let u = Address::generate(&self.env);
+        StellarAssetClient::new(&self.env, &self.usdc).mint(&u, &usdc);
+        u
+    }
+    fn supply(&self) -> i128 {
+        self.vault.total_supply()
+    }
+    /// Shares worth (gross, before fee) at most `usdc`.
+    fn shares_worth(&self, usdc: i128) -> i128 {
+        usdc * (self.supply() + V) / (self.vault.total_assets() + 1)
+    }
+    /// Move the clock forward without changing the NAV value, then sync.
+    fn next_day(&self) {
+        #[cfg(feature = "demo")]
+        self.ef.demo_advance(&1, &0);
+        #[cfg(not(feature = "demo"))]
+        {
+            let t = self.env.ledger().timestamp() + DAY;
+            self.env.ledger().set_timestamp(t);
+            self.ef.set_nav(&self.ef.nav().nav, &t);
+        }
+        assert_eq!(self.vault.sync_nav(), SyncResult::Accepted);
+    }
+    /// Oracle publishes `nav` a minute from now (stamped with the oracle clock).
+    fn post_nav(&self, nav: i128) {
+        let t = self.env.ledger().timestamp() + 60;
+        self.env.ledger().set_timestamp(t);
+        self.ef.set_nav(&nav, &self.ef.now());
+    }
+    /// Invariants 1 and 2 (CLAUDE.md), checked after every action in the tests.
+    fn check_invariants(&self) {
+        let ta = self.vault.total_assets();
+        let b = self.vault.accounting();
+        // 1. value of all shares <= total assets; accounting <= real balances.
+        assert!(self.vault.value_of(&self.supply()) <= ta);
+        assert!(b.usdc <= self.usdc().balance(&self.vault.address));
+        assert!(b.ustry <= self.ustry().balance(&self.vault.address));
+        // 2. buffer >= reserved claims >= 0.
+        assert!(b.reserved >= 0 && b.usdc >= b.reserved);
+        // 5. daily used <= cap.
+        let bi = self.vault.buffer_info();
+        assert!(bi.used_today <= bi.daily_cap);
+    }
+    /// Share price as (total_assets + 1, supply + V).
+    fn price(&self) -> (i128, i128) {
+        (self.vault.total_assets() + 1, self.supply() + V)
+    }
+}
+
+/// Invariant 3: price never drops. (a0/b0) <= (a1/b1).
+fn assert_price_not_lower(before: (i128, i128), after: (i128, i128)) {
+    assert!(
+        after.0 * before.1 >= before.0 * after.1,
+        "share price dropped"
+    );
+}
+
+fn setup<'a>() -> T<'a> {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(START);
+
+    let admin = Address::generate(&env);
+    let guardian = Address::generate(&env);
+    let treasury = Address::generate(&env);
+    let updater = Address::generate(&env);
+
+    let usdc = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let ustry = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    let ef_id = env.register(
+        MockEtherfuse,
+        (admin.clone(), updater, usdc.clone(), ustry.clone(), NAV0),
+    );
+    StellarAssetClient::new(&env, &ustry).set_admin(&ef_id);
+    StellarAssetClient::new(&env, &usdc).mint(&ef_id, &(10_000_000 * ONE));
+
+    let vault_id = env.register(
+        SavingsVault,
+        (
+            admin.clone(),
+            guardian.clone(),
+            treasury,
+            usdc.clone(),
+            ustry.clone(),
+            ef_id.clone(),
+        ),
+    );
+
+    T {
+        ef: MockEtherfuseClient::new(&env, &ef_id),
+        vault: SavingsVaultClient::new(&env, &vault_id),
+        env,
+        admin,
+        guardian,
+        usdc,
+        ustry,
+    }
+}
+
+// ---------------------------------------------------------------- setup / token
+
+#[test]
+fn constructor_sets_token_metadata_and_nav() {
+    let t = setup();
+    assert_eq!(t.shares().name(), String::from_str(&t.env, "Savings Share"));
+    assert_eq!(t.shares().symbol(), String::from_str(&t.env, "sSAVE"));
+    assert_eq!(t.shares().decimals(), 7);
+    let n = t.vault.nav_info();
+    assert_eq!(n.nav, NAV0);
+    assert!(n.fresh);
+    assert_eq!(n.mode, Mode::Normal);
+    assert_eq!(t.vault.total_assets(), 0);
+    assert_eq!(t.vault.now(), START);
+    let _ = (&t.admin, &t.guardian);
+}
+
+#[test]
+#[should_panic]
+fn constructor_rejects_oracle_for_other_tokens() {
+    let t = setup();
+    let other = t
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&t.env))
+        .address();
+    t.env.register(
+        SavingsVault,
+        (
+            t.admin.clone(),
+            t.guardian.clone(),
+            t.admin.clone(),
+            other,
+            t.ustry.clone(),
+            t.ef.address.clone(),
+        ),
+    );
+}
+
+#[test]
+fn shares_are_transferable_sep41() {
+    let t = setup();
+    let a = t.user(1_000 * ONE);
+    let b = Address::generate(&t.env);
+    let s = t.vault.deposit(&a, &(1_000 * ONE), &0);
+    t.shares().transfer(&a, &b, &(s / 2));
+    assert_eq!(t.shares().balance(&b), s / 2);
+    assert_eq!(t.shares().balance(&a), s - s / 2);
+    t.check_invariants();
+}
+
+// ---------------------------------------------------------------- deposit
+
+#[test]
+fn first_deposit_locks_dead_shares_and_invests_excess() {
+    let t = setup();
+    let u = t.user(100 * ONE);
+    let before = t.price();
+
+    let s = t.vault.deposit(&u, &(100 * ONE), &0);
+
+    // 92 USDC subscribed at 1.07 -> 85.9813084 USTRY, worth 1 stroop less than 92.
+    let b = t.vault.accounting();
+    assert_eq!(b.usdc, 8 * ONE);
+    assert_eq!(b.ustry, 859_813_084);
+    assert_eq!(t.vault.total_assets(), 100 * ONE - 1);
+    // The depositor bears that stroop; 1_000 dead shares stay in the vault.
+    assert_eq!(s, (100 * ONE - 1) * V - 1_000);
+    assert_eq!(t.shares().balance(&t.vault.address), 1_000);
+    assert_eq!(t.shares().balance(&u), s);
+    assert_eq!(t.usdc().balance(&t.vault.address), 8 * ONE);
+    assert_eq!(t.ustry().balance(&t.vault.address), 859_813_084);
+
+    assert_price_not_lower(before, t.price());
+    t.check_invariants();
+}
+
+#[test]
+fn deposit_works_with_real_auth_tree() {
+    // Only the user's own auth is mocked: the vault's nested auth for
+    // usdc.transfer (inside oracle.subscribe) must come from
+    // authorize_as_current_contract.
+    let t = setup();
+    let u = t.user(50 * ONE);
+    let amount = 50 * ONE;
+    t.env.mock_auths(&[MockAuth {
+        address: &u,
+        invoke: &MockAuthInvoke {
+            contract: &t.vault.address,
+            fn_name: "deposit",
+            args: (u.clone(), amount, 0_i128).into_val(&t.env),
+            sub_invokes: &[MockAuthInvoke {
+                contract: &t.usdc,
+                fn_name: "transfer",
+                args: (u.clone(), t.vault.address.clone(), amount).into_val(&t.env),
+                sub_invokes: &[],
+            }],
+        },
+    }]);
+    let s = t.vault.deposit(&u, &amount, &0);
+    assert!(s > 0);
+    assert!(t.vault.accounting().ustry > 0);
+}
+
+#[test]
+fn deposit_guards() {
+    let t = setup();
+    let u = t.user(1_000 * ONE);
+    assert_eq!(
+        t.vault.try_deposit(&u, &(ONE - 1), &0),
+        Err(Ok(err(VaultError::BelowMinDeposit)))
+    );
+    assert_eq!(
+        t.vault.try_deposit(&u, &(10 * ONE), &(10 * ONE * V)),
+        Err(Ok(err(VaultError::Slippage)))
+    );
+    // Preview is an upper bound of what deposit mints.
+    let p = t.vault.preview_deposit(&(10 * ONE));
+    let s = t.vault.deposit(&u, &(10 * ONE), &0);
+    assert!(s <= p);
+    // Second deposit priced at the current share price.
+    let p2 = t.vault.preview_deposit(&(10 * ONE));
+    let s2 = t.vault.deposit(&u, &(10 * ONE), &0);
+    assert!(s2 <= p2);
+    t.check_invariants();
+}
+
+#[test]
+fn donations_do_not_change_share_price() {
+    let t = setup();
+    let u = t.user(1_000 * ONE);
+    t.vault.deposit(&u, &(500 * ONE), &0);
+    let ta = t.vault.total_assets();
+    let val = t.vault.value_of(&(ONE * V));
+
+    // Someone sends USDC and USTRY straight to the vault.
+    t.usdc().transfer(&u, &t.vault.address, &(100 * ONE));
+    t.ef.subscribe(&u, &(107 * ONE));
+    t.ustry().transfer(&u, &t.vault.address, &(50 * ONE));
+
+    assert_eq!(t.vault.total_assets(), ta);
+    assert_eq!(t.vault.value_of(&(ONE * V)), val);
+    t.check_invariants();
+}
+
+// ---------------------------------------------------------------- instant exit
+
+#[test]
+fn withdraw_instant_charges_fee_and_never_returns_more_than_deposit() {
+    let t = setup();
+    let whale = t.user(100_000 * ONE);
+    t.vault.deposit(&whale, &(100_000 * ONE), &0);
+    let u = t.user(100 * ONE);
+    let s = t.vault.deposit(&u, &(100 * ONE), &0);
+
+    let before = t.price();
+    let q = t.vault.preview_withdraw_instant(&s);
+    let gross = q.usdc + q.fee;
+    assert_eq!(q.fee, (gross * 10 + 9_999) / 10_000); // 10 bps, rounded up
+    let out = t.vault.withdraw_instant(&u, &s, &q.usdc);
+
+    assert_eq!(out, q.usdc);
+    assert_eq!(t.usdc().balance(&u), out);
+    assert!(out <= 100 * ONE); // invariant 4
+    assert!(out > 99 * ONE);
+    assert_eq!(t.shares().balance(&u), 0);
+    assert_eq!(t.vault.buffer_info().used_today, out);
+    assert_price_not_lower(before, t.price()); // invariant 3: fee stays inside
+    t.check_invariants();
+}
+
+#[test]
+fn deposit_then_full_exit_never_profits() {
+    // Invariant 4 over several amounts (quoted, so caps do not interfere).
+    let t = setup();
+    let whale = t.user(1_000_000 * ONE);
+    t.vault.deposit(&whale, &(1_000_000 * ONE), &0);
+    for amount in [ONE, 12_345_678, 9_999_999_999, 123_450_000_000] {
+        let u = t.user(amount);
+        let before = t.price();
+        let s = t.vault.deposit(&u, &amount, &0);
+        assert_price_not_lower(before, t.price());
+        let q = t.vault.preview_withdraw_instant(&s);
+        assert!(q.usdc + q.fee <= amount);
+        assert!(q.usdc < amount);
+    }
+    t.check_invariants();
+}
+
+#[test]
+fn withdraw_guards_slippage_and_zero() {
+    let t = setup();
+    let whale = t.user(100_000 * ONE);
+    let s = t.vault.deposit(&whale, &(100_000 * ONE), &0);
+    assert_eq!(
+        t.vault.try_withdraw_instant(&whale, &0, &0),
+        Err(Ok(err(VaultError::InvalidAmount)))
+    );
+    let small = t.shares_worth(10 * ONE);
+    assert_eq!(
+        t.vault.try_withdraw_instant(&whale, &small, &(10 * ONE)),
+        Err(Ok(err(VaultError::Slippage)))
+    );
+    // 1 share is worth less than a stroop.
+    assert_eq!(
+        t.vault.try_withdraw_instant(&whale, &1, &0),
+        Err(Ok(err(VaultError::ZeroOutput)))
+    );
+    assert!(s > small);
+}
+
+#[test]
+fn daily_cap_and_per_user_cap() {
+    // Invariant 5. TA ~110k -> daily cap ~2.2k, per-user cap ~550.
+    let t = setup();
+    let whale = t.user(100_000 * ONE);
+    t.vault.deposit(&whale, &(100_000 * ONE), &0);
+    let users: std::vec::Vec<Address> = (0..5)
+        .map(|_| {
+            let u = t.user(2_000 * ONE);
+            t.vault.deposit(&u, &(2_000 * ONE), &0);
+            u
+        })
+        .collect();
+
+    // Over the per-user cap.
+    let too_much = t.shares_worth(600 * ONE);
+    assert_eq!(
+        t.vault.try_withdraw_instant(&users[0], &too_much, &0),
+        Err(Ok(err(VaultError::UserCapExceeded)))
+    );
+
+    // Four users take ~500 each: 2,000 of a ~2,170 cap.
+    for u in &users[..4] {
+        let s = t.shares_worth(500 * ONE + 600_000);
+        t.vault.withdraw_instant(u, &s, &0);
+        let left = t.vault.user_remaining_today(u);
+        assert!(left < 50 * ONE);
+        t.check_invariants();
+    }
+    // The fifth user is under the user cap but over what is left today.
+    let s = t.shares_worth(200 * ONE);
+    assert_eq!(
+        t.vault.try_withdraw_instant(&users[4], &s, &0),
+        Err(Ok(err(VaultError::DailyCapExceeded)))
+    );
+    let bi = t.vault.buffer_info();
+    assert!(bi.used_today <= bi.daily_cap);
+    assert!(bi.remaining_today < 200 * ONE);
+
+    // Next day the caps reset.
+    t.next_day();
+    assert_eq!(t.vault.buffer_info().used_today, 0);
+    let s = t.shares_worth(200 * ONE);
+    t.vault.withdraw_instant(&users[4], &s, &0);
+    t.check_invariants();
+}
+
+#[test]
+fn use_queue_when_buffer_is_empty_then_rebalance_refills() {
+    let t = setup();
+    let users: std::vec::Vec<Address> = (0..4)
+        .map(|_| {
+            let u = t.user(25_000 * ONE);
+            t.vault.deposit(&u, &(25_000 * ONE), &0);
+            u
+        })
+        .collect();
+    // ~8% of 100k sits in the buffer, the rest in USTRY.
+    assert!(t.vault.buffer_info().buffer < 9_000 * ONE);
+
+    // Everyone exits at the per-user cap each day until the buffer runs dry.
+    let mut blocked: Option<Address> = None;
+    'days: for _ in 0..12 {
+        for u in &users {
+            let bi = t.vault.buffer_info();
+            let want = bi.user_cap * 9 / 10;
+            let s = t.shares_worth(want);
+            if want > bi.buffer {
+                assert_eq!(
+                    t.vault.try_withdraw_instant(u, &s, &0),
+                    Err(Ok(err(VaultError::UseQueue)))
+                );
+                blocked = Some(u.clone());
+                break 'days;
+            }
+            t.vault.withdraw_instant(u, &s, &0);
+            t.check_invariants();
+        }
+        t.next_day();
+    }
+    let blocked = blocked.expect("buffer never ran dry");
+
+    // Permissionless rebalance redeems USTRY back to ~8%.
+    let before = t.vault.accounting();
+    t.vault.rebalance();
+    let after = t.vault.accounting();
+    assert!(after.usdc > before.usdc && after.ustry < before.ustry);
+    let bi = t.vault.buffer_info();
+    assert!(bi.buffer >= bi.target);
+    // The user who was sent to the queue can now exit instantly.
+    let s = t.shares_worth(bi.user_cap / 2);
+    t.vault.withdraw_instant(&blocked, &s, &0);
+    t.check_invariants();
+}
+
+// ---------------------------------------------------------------- NAV guards
+
+#[test]
+fn sync_nav_unchanged_when_oracle_has_nothing_new() {
+    let t = setup();
+    assert_eq!(t.vault.sync_nav(), SyncResult::Unchanged);
+}
+
+/// Invariant 9, part 1: the "attack" NAV 1.07 -> 1.31 (+22%) is rejected.
+#[test]
+fn attack_nav_1_31_is_rejected() {
+    let t = setup();
+    let u = t.user(1_500 * ONE);
+    t.vault.deposit(&u, &(1_000 * ONE), &0);
+    let ta = t.vault.total_assets();
+
+    t.post_nav(13_100_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+
+    let expected = NavRejected {
+        proposed: 13_100_000,
+        current: NAV0,
+        reason: NavRejectReason::IncreaseTooFast,
+    }
+    .to_xdr(&t.env, &t.vault.address);
+    assert!(t
+        .env
+        .events()
+        .all()
+        .filter_by_contract(&t.vault.address)
+        .events()
+        .contains(&expected));
+
+    let n = t.vault.nav_info();
+    assert_eq!(n.nav, NAV0);
+    assert_eq!(n.oracle_nav, 13_100_000);
+    assert_eq!(t.vault.total_assets(), ta);
+
+    // While the oracle shows a refused price, the vault never trades with it:
+    // a deposit stays in the buffer instead of buying USTRY at 1.31.
+    let ustry_before = t.vault.accounting().ustry;
+    t.vault.deposit(&u, &(500 * ONE), &0);
+    assert_eq!(t.vault.accounting().ustry, ustry_before);
+    t.check_invariants();
+}
+
+/// Invariant 9, part 2 (demo build): demo_advance 30 days at 3.5% APR is accepted.
+#[cfg(feature = "demo")]
+#[test]
+fn demo_advance_30_days_at_3_5_apr_is_accepted() {
+    let t = setup();
+    let u = t.user(1_000 * ONE);
+    let s = t.vault.deposit(&u, &(1_000 * ONE), &0);
+    let value_before = t.vault.value_of(&s);
+
+    let posted = t.ef.demo_advance(&30, &350);
+    // The vault reads the oracle's clock in demo builds.
+    assert_eq!(t.vault.now(), START + 30 * DAY);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+
+    let n = t.vault.nav_info();
+    assert_eq!(n.nav, posted.nav);
+    assert_eq!(n.nav, 10_730_780);
+    assert!(n.fresh);
+    assert!(t.vault.value_of(&s) > value_before);
+
+    // And the attack is still refused after the advance.
+    t.post_nav(13_100_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    assert_eq!(t.vault.nav_info().nav, 10_730_780);
+    t.check_invariants();
+}
+
+/// Invariant 9, part 2 (plain build): the same 30-day accrual posted by the
+/// updater after 30 days of ledger time is accepted.
+#[cfg(not(feature = "demo"))]
+#[test]
+fn thirty_days_at_3_5_apr_is_accepted() {
+    let t = setup();
+    let u = t.user(1_000 * ONE);
+    let s = t.vault.deposit(&u, &(1_000 * ONE), &0);
+    let value_before = t.vault.value_of(&s);
+
+    let now = START + 30 * DAY;
+    t.env.ledger().set_timestamp(now);
+    let nav = NAV0 + NAV0 * 350 * 30 / (10_000 * 365);
+    t.ef.set_nav(&nav, &now);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.nav_info().nav, 10_730_780);
+    assert!(t.vault.value_of(&s) > value_before);
+
+    t.post_nav(13_100_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    assert_eq!(t.vault.nav_info().nav, 10_730_780);
+    t.check_invariants();
+}
+
+#[test]
+fn increase_is_limited_per_elapsed_day() {
+    let t = setup();
+    // One day later: +5 bps allowed, +6 bps rejected.
+    let now = START + DAY;
+    t.env.ledger().set_timestamp(now);
+    t.ef.set_nav(&(NAV0 + NAV0 * 6 / 10_000), &now);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    t.env.ledger().set_timestamp(now + 1);
+    t.ef.set_nav(&(NAV0 + NAV0 * 5 / 10_000), &(now + 1));
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+}
+
+#[test]
+fn out_of_band_nav_is_rejected() {
+    let t = setup();
+    // Even after a year (increase limit no longer binding) 1.55 is outside the band.
+    let now = START + 365 * DAY;
+    t.env.ledger().set_timestamp(now);
+    t.ef.set_nav(&15_500_000, &now);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    let expected = NavRejected {
+        proposed: 15_500_000,
+        current: NAV0,
+        reason: NavRejectReason::OutOfBand,
+    }
+    .to_xdr(&t.env, &t.vault.address);
+    assert!(t.env.events().all().events().contains(&expected));
+    assert_eq!(t.vault.nav_info().nav, NAV0);
+}
+
+#[test]
+fn soft_drop_switches_to_exit_only() {
+    let t = setup();
+    let u = t.user(200_000 * ONE);
+    let s = t.vault.deposit(&u, &(100_000 * ONE), &0);
+
+    t.post_nav(10_600_000); // -93 bps
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.mode(), Mode::ExitOnly);
+    assert_eq!(t.vault.nav_info().nav, 10_600_000);
+
+    // Deposits blocked, instant exits still open.
+    assert_eq!(
+        t.vault.try_deposit(&u, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::ExitOnly)))
+    );
+    t.vault.withdraw_instant(&u, &(s / 1_000), &0);
+    // No USTRY is bought while ExitOnly, even with excess USDC.
+    t.check_invariants();
+
+    // Only the admin can resume.
+    t.vault.resume();
+    assert_eq!(
+        t.env.auths()[0].0,
+        t.admin,
+        "resume must be authorized by the admin"
+    );
+    assert_eq!(t.vault.mode(), Mode::Normal);
+    t.vault.deposit(&u, &(10 * ONE), &0);
+}
+
+#[test]
+fn small_drop_stays_normal() {
+    let t = setup();
+    t.post_nav(NAV0 - NAV0 * 50 / 10_000); // exactly -50 bps
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.mode(), Mode::Normal);
+}
+
+#[test]
+fn hard_drop_is_rejected_until_guardian_accepts() {
+    let t = setup();
+    t.post_nav(10_000_000); // -654 bps
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    assert_eq!(t.vault.nav_info().nav, NAV0);
+    assert_eq!(t.vault.mode(), Mode::Normal);
+
+    t.vault.guardian_accept_nav();
+    assert_eq!(t.env.auths()[0].0, t.guardian);
+    assert_eq!(t.vault.nav_info().nav, 10_000_000);
+    assert_eq!(t.vault.mode(), Mode::ExitOnly);
+
+    // Nothing newer -> cannot force again; increases can never be forced.
+    assert_eq!(
+        t.vault.try_guardian_accept_nav(),
+        Err(Ok(err(VaultError::NoNewNav)))
+    );
+    t.post_nav(13_000_000);
+    assert_eq!(
+        t.vault.try_guardian_accept_nav(),
+        Err(Ok(err(VaultError::NotADrop)))
+    );
+}
+
+#[test]
+fn stale_nav_blocks_deposit_and_instant_exit() {
+    let t = setup();
+    let u = t.user(200_000 * ONE);
+    let s = t.vault.deposit(&u, &(100_000 * ONE), &0);
+
+    t.env.ledger().set_timestamp(START + 36 * 3_600 + 1);
+    assert!(!t.vault.nav_info().fresh);
+    assert_eq!(
+        t.vault.try_deposit(&u, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::StaleNav)))
+    );
+    assert_eq!(
+        t.vault.try_withdraw_instant(&u, &(s / 1_000), &0),
+        Err(Ok(err(VaultError::StaleNav)))
+    );
+
+    // A fresh NAV re-opens both.
+    let now = t.ef.now();
+    t.ef.set_nav(&NAV0, &now);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    t.vault.deposit(&u, &(10 * ONE), &0);
+    t.vault.withdraw_instant(&u, &(s / 1_000), &0);
+    t.check_invariants();
+}

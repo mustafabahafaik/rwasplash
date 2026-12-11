@@ -205,12 +205,7 @@ impl MockEtherfuse {
             .set(&DataKey::ClockOffset, &(offset + days as u64 * DAY));
 
         let old = read_nav(&env);
-        let growth = mul_div_floor(
-            &env,
-            old.nav,
-            apr_bps as i128 * days as i128,
-            10_000 * 365,
-        );
+        let growth = mul_div_floor(&env, old.nav, apr_bps as i128 * days as i128, 10_000 * 365);
         write_nav(&env, old.nav + growth, now(&env));
         read_nav(&env)
     }

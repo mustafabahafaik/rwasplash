@@ -79,8 +79,14 @@ fn subscribe_mints_at_nav() {
     let minted = ef.subscribe(&ids.user, &(107 * ONE));
     assert_eq!(minted, 100 * ONE);
 
-    assert_eq!(TokenClient::new(&env, &ids.ustry).balance(&ids.user), 100 * ONE);
-    assert_eq!(TokenClient::new(&env, &ids.usdc).balance(&ids.user), 893 * ONE);
+    assert_eq!(
+        TokenClient::new(&env, &ids.ustry).balance(&ids.user),
+        100 * ONE
+    );
+    assert_eq!(
+        TokenClient::new(&env, &ids.usdc).balance(&ids.user),
+        893 * ONE
+    );
 }
 
 #[test]
@@ -99,7 +105,10 @@ fn redeem_pays_at_new_nav() {
     let paid = ef.redeem(&ids.user, &(100 * ONE));
     assert_eq!(paid, 108 * ONE);
     assert_eq!(TokenClient::new(&env, &ids.ustry).balance(&ids.user), 0);
-    assert_eq!(TokenClient::new(&env, &ids.usdc).balance(&ids.user), 1_001 * ONE);
+    assert_eq!(
+        TokenClient::new(&env, &ids.usdc).balance(&ids.user),
+        1_001 * ONE
+    );
 }
 
 #[test]
@@ -121,7 +130,10 @@ fn set_nav_rejects_old_or_future_timestamps() {
     );
     // Non-positive NAV -> rejected.
     env.ledger().set_timestamp(START + 10);
-    assert_eq!(ef.try_set_nav(&0, &(START + 10)), Err(Ok(err(Error::InvalidNav))));
+    assert_eq!(
+        ef.try_set_nav(&0, &(START + 10)),
+        Err(Ok(err(Error::InvalidNav)))
+    );
 }
 
 #[test]
@@ -142,10 +154,19 @@ fn rejects_zero_and_unfunded() {
     let ids = setup(&env);
     let ef = MockEtherfuseClient::new(&env, &ids.ef);
 
-    assert_eq!(ef.try_subscribe(&ids.user, &0), Err(Ok(err(Error::InvalidAmount))));
-    assert_eq!(ef.try_redeem(&ids.user, &0), Err(Ok(err(Error::InvalidAmount))));
+    assert_eq!(
+        ef.try_subscribe(&ids.user, &0),
+        Err(Ok(err(Error::InvalidAmount)))
+    );
+    assert_eq!(
+        ef.try_redeem(&ids.user, &0),
+        Err(Ok(err(Error::InvalidAmount)))
+    );
     // 1 stroop of USDC at NAV 1.07 rounds down to 0 USTRY.
-    assert_eq!(ef.try_subscribe(&ids.user, &1), Err(Ok(err(Error::ZeroOutput))));
+    assert_eq!(
+        ef.try_subscribe(&ids.user, &1),
+        Err(Ok(err(Error::ZeroOutput)))
+    );
 }
 
 #[cfg(feature = "demo")]

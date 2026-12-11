@@ -1,0 +1,22 @@
+[package]
+name = "vault"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[features]
+# Demo builds read the clock from MockEtherfuse.now() so "+30 days" moves
+# NAV staleness, rate limits and (later) vesting together. Testnet only.
+demo = []
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-tokens = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+mock-etherfuse = { path = "../mock_etherfuse" }
