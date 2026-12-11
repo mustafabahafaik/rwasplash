@@ -137,13 +137,51 @@ if ($trustOk) {
 
 # ------------------------------------------------------------------
 $EnvFile = Join-Path $Root "web\.env.local"
-@(
-    "NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org",
-    "NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015",
-    "NEXT_PUBLIC_USDC_ID=$UsdcId",
-    "NEXT_PUBLIC_USTRY_ID=$UstryId",
-    "NEXT_PUBLIC_ETHERFUSE_ID=$EfId"
-) | Set-Content -Path $EnvFile -Encoding ascii
+# Update only the keys this script owns. Every other line (NEXT_PUBLIC_VAULT_ID
+# from deploy-vault.ps1, USDC_ISSUER_SECRET, ...) is kept as it is.
+# Ordinal maps and -cmatch: a Turkish system culture breaks -match on 'I'.
+$EnvKeys = @("NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_NETWORK_PASSPHRASE", "NEXT_PUBLIC_USDC_ID", "NEXT_PUBLIC_USTRY_ID", "NEXT_PUBLIC_ETHERFUSE_ID")
+$EnvVals = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+$EnvVals["NEXT_PUBLIC_RPC_URL"] = "https://soroban-testnet.stellar.org"
+$EnvVals["NEXT_PUBLIC_NETWORK_PASSPHRASE"] = "Test SDF Network ; September 2015"
+$EnvVals["NEXT_PUBLIC_USDC_ID"] = $UsdcId
+$EnvVals["NEXT_PUBLIC_USTRY_ID"] = $UstryId
+$EnvVals["NEXT_PUBLIC_ETHERFUSE_ID"] = $EfId
+
+$OldLines = @()
+if (Test-Path $EnvFile) { $OldLines = @(Get-Content -Path $EnvFile) }
+$Prev = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+foreach ($line in $OldLines) {
+    if ($line -cmatch '^\s*([A-Za-z0-9_]+)\s*=(.*)$') { $Prev[$Matches[1]] = $Matches[2].Trim() }
+}
+
+# A vault is bound to the token and oracle ids it was deployed with. If any of
+# them changed, the old NEXT_PUBLIC_VAULT_ID would point at the wrong vault.
+$VaultStale = $false
+foreach ($k in @("NEXT_PUBLIC_USDC_ID", "NEXT_PUBLIC_USTRY_ID", "NEXT_PUBLIC_ETHERFUSE_ID")) {
+    if ($Prev.ContainsKey($k) -and $Prev[$k] -and ($Prev[$k] -cne $EnvVals[$k])) { $VaultStale = $true }
+}
+
+$Out = @()
+$Written = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+foreach ($line in $OldLines) {
+    if ($line -cmatch '^\s*([A-Za-z0-9_]+)\s*=') {
+        $k = $Matches[1]
+        if ($EnvVals.ContainsKey($k)) {
+            if (-not $Written.ContainsKey($k)) { $Out += "$k=$($EnvVals[$k])"; $Written[$k] = $true }
+            continue
+        }
+        if ($VaultStale -and ($k -ceq "NEXT_PUBLIC_VAULT_ID")) { continue }
+    }
+    $Out += $line
+}
+foreach ($k in $EnvKeys) {
+    if (-not $Written.ContainsKey($k)) { $Out += "$k=$($EnvVals[$k])" }
+}
+$Out | Set-Content -Path $EnvFile -Encoding ascii
+if ($VaultStale -and $Prev.ContainsKey("NEXT_PUBLIC_VAULT_ID")) {
+    Write-Host "!! token/oracle ids changed: removed the old NEXT_PUBLIC_VAULT_ID. Run scripts\deploy-vault.ps1 again." -ForegroundColor Yellow
+}
 
 Write-Host ""
 Write-Host "DONE. Wrote $EnvFile" -ForegroundColor Green

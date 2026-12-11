@@ -89,11 +89,46 @@ stellar contract invoke --id "$EF_ID" --source demo-user --network "$NET" -- \
   subscribe --user "$(key demo-user)" --usdc_amount 1070000000
 
 mkdir -p "$ROOT/web"
-cat > "$ROOT/web/.env.local" <<EOF
-NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org
-NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015
-NEXT_PUBLIC_USDC_ID=$USDC_ID
-NEXT_PUBLIC_USTRY_ID=$USTRY_ID
-NEXT_PUBLIC_ETHERFUSE_ID=$EF_ID
-EOF
+# Update only the keys this script owns. Every other line (NEXT_PUBLIC_VAULT_ID
+# from deploy-vault, USDC_ISSUER_SECRET, ...) is kept. If a token or oracle id
+# changed, the old NEXT_PUBLIC_VAULT_ID points at the wrong vault: drop it.
+ENV_FILE="$ROOT/web/.env.local"
+touch "$ENV_FILE"
+ENV_TMP="$(mktemp)"
+awk \
+  -v v1="NEXT_PUBLIC_RPC_URL=https://soroban-testnet.stellar.org" \
+  -v v2="NEXT_PUBLIC_NETWORK_PASSPHRASE=Test SDF Network ; September 2015" \
+  -v v3="NEXT_PUBLIC_USDC_ID=$USDC_ID" \
+  -v v4="NEXT_PUBLIC_USTRY_ID=$USTRY_ID" \
+  -v v5="NEXT_PUBLIC_ETHERFUSE_ID=$EF_ID" '
+  BEGIN {
+    n = split(v1 "\n" v2 "\n" v3 "\n" v4 "\n" v5, pairs, "\n")
+    for (i = 1; i <= n; i++) {
+      k = pairs[i]; sub(/=.*/, "", k)
+      val[k] = substr(pairs[i], length(k) + 2); order[i] = k
+    }
+  }
+  {
+    sub(/\r$/, "")
+    line[++L] = $0
+    if ($0 ~ /^[ \t]*[A-Za-z0-9_]+[ \t]*=/) {
+      k = $0; sub(/^[ \t]*/, "", k); sub(/[ \t]*=.*/, "", k); key[L] = k
+      v = $0; sub(/^[^=]*=/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v); prev[k] = v
+    }
+  }
+  END {
+    split("NEXT_PUBLIC_USDC_ID NEXT_PUBLIC_USTRY_ID NEXT_PUBLIC_ETHERFUSE_ID", ids, " ")
+    stale = 0
+    for (i in ids) if ((ids[i] in prev) && prev[ids[i]] != "" && prev[ids[i]] != val[ids[i]]) stale = 1
+    for (i = 1; i <= L; i++) {
+      k = (i in key) ? key[i] : ""
+      if (k != "" && (k in val)) { if (!(k in done)) { print k "=" val[k]; done[k] = 1 }; continue }
+      if (stale && k == "NEXT_PUBLIC_VAULT_ID") continue
+      print line[i]
+    }
+    for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] "=" val[order[i]]
+    if (stale && ("NEXT_PUBLIC_VAULT_ID" in prev))
+      print "!! token/oracle ids changed: removed the old NEXT_PUBLIC_VAULT_ID. Run the vault deploy again." > "/dev/stderr"
+  }' "$ENV_FILE" > "$ENV_TMP"
+mv "$ENV_TMP" "$ENV_FILE"
 echo "== done. wrote web/.env.local"
