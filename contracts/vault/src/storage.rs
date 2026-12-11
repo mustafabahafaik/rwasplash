@@ -12,7 +12,7 @@ use soroban_sdk::{contracttype, Address, Env, Vec};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
     Normal,
-    /// NAV dropped: deposits (and later buy_ustry) are blocked, exits stay open.
+    /// NAV dropped: deposits, fund_epoch and buy_ustry are blocked, exits stay open.
     ExitOnly,
 }
 
@@ -108,6 +108,20 @@ pub struct DayUsage {
     pub used: i128,
 }
 
+/// buy_ustry usage counters (the on-chain "usage" metric).
+#[contracttype]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UsageStats {
+    /// Number of buy_ustry calls.
+    pub buys: u64,
+    /// Total USDC paid in.
+    pub usdc_volume: i128,
+    /// Total USTRY sent out.
+    pub ustry_volume: i128,
+    /// Distinct buyer addresses.
+    pub unique_buyers: u64,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {
@@ -123,6 +137,11 @@ enum Key {
     Request(u64),
     /// Open (pending or settled, unclaimed) request ids of one address.
     UserRequests(Address),
+    /// buy_ustry: today's USDC volume (separate from the instant-exit cap).
+    DailyBuy,
+    Usage,
+    /// buy_ustry: purchases by one address (its presence marks a distinct buyer).
+    Buyer(Address),
 }
 
 pub fn bump_instance(e: &Env) {
@@ -265,4 +284,48 @@ pub fn set_user_requests(e: &Env, user: &Address, ids: &Vec<u64>) {
         e.storage().persistent().set(&key, ids);
         bump_persistent(e, &key);
     }
+}
+
+// ---------------------------------------------------------------- buy_ustry
+
+/// Today's buy_ustry USDC volume (resets when the day changes).
+pub fn daily_buy(e: &Env, day: u64) -> DayUsage {
+    let u: DayUsage = e
+        .storage()
+        .instance()
+        .get(&Key::DailyBuy)
+        .unwrap_or_default();
+    if u.day == day {
+        u
+    } else {
+        DayUsage { day, used: 0 }
+    }
+}
+pub fn set_daily_buy(e: &Env, u: &DayUsage) {
+    e.storage().instance().set(&Key::DailyBuy, u);
+}
+
+pub fn usage(e: &Env) -> UsageStats {
+    e.storage().instance().get(&Key::Usage).unwrap_or_default()
+}
+pub fn set_usage(e: &Env, u: &UsageStats) {
+    e.storage().instance().set(&Key::Usage, u);
+}
+
+/// Counts one purchase by `buyer`; returns true if it is the buyer's first.
+pub fn record_buyer(e: &Env, buyer: &Address) -> bool {
+    let key = Key::Buyer(buyer.clone());
+    let n: Option<u64> = e.storage().persistent().get(&key);
+    e.storage().persistent().set(&key, &(n.unwrap_or(0) + 1));
+    bump_persistent(e, &key);
+    n.is_none()
+}
+
+pub fn buyer_count(e: &Env, buyer: &Address) -> u64 {
+    let key = Key::Buyer(buyer.clone());
+    let n: Option<u64> = e.storage().persistent().get(&key);
+    if n.is_some() {
+        bump_persistent(e, &key);
+    }
+    n.unwrap_or(0)
 }

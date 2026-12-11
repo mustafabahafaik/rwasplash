@@ -88,6 +88,23 @@ pub fn ustry_for_value(e: &Env, usdc: i128, nav: i128) -> i128 {
     mul_div_ceil(e, usdc, SCALE, nav)
 }
 
+/// buy_ustry price: NAV + `spread_bps`, rounded up (USDC per USTRY, scale 1e7).
+pub fn buy_price(e: &Env, nav: i128, spread_bps: u32) -> i128 {
+    mul_div_ceil(e, nav, BPS + spread_bps as i128, BPS)
+}
+
+/// USTRY bought for `usdc` at NAV + `spread_bps`, rounded down. Computed in
+/// one division, usdc * SCALE * 10_000 / (nav * (10_000 + spread)), so the
+/// only rounding is the final floor.
+pub fn ustry_for_usdc_at_spread(e: &Env, usdc: i128, nav: i128, spread_bps: u32) -> i128 {
+    mul_div_floor(
+        e,
+        usdc,
+        mul(e, SCALE, BPS),
+        mul(e, nav, BPS + spread_bps as i128),
+    )
+}
+
 /// OpenZeppelin ERC-4626 formula with a virtual offset, rounded down:
 /// shares = assets * (supply + 10^offset) / (total_assets + 1)
 pub fn shares_for_assets(e: &Env, assets: i128, supply: i128, total_assets: i128) -> i128 {
@@ -170,6 +187,24 @@ mod test {
             let s = shares_for_assets(&e, assets, supply, total);
             let back = assets_for_shares(&e, s, supply + s, total + assets);
             assert!(back <= assets);
+        }
+    }
+
+    #[test]
+    fn buy_price_and_amount_round_for_the_vault() {
+        let e = Env::default();
+        // 1.07 + 15 bps = 1.071605 exactly.
+        assert_eq!(buy_price(&e, 10_700_000, 15), 10_716_050);
+        // 1.0000001 + 15 bps = 1.00150011500... -> rounded up.
+        assert_eq!(buy_price(&e, 10_000_001, 15), 10_015_002);
+        // 1 USDC at 1.00 + 15 bps -> 0.998502246... USTRY, rounded down.
+        assert_eq!(ustry_for_usdc_at_spread(&e, SCALE, SCALE, 15), 9_985_022);
+        // The buyer never pays less than exactly NAV * 1.0015 per USTRY.
+        for (usdc, nav) in [(SCALE, 10_700_000), (123_456_789, 10_000_001), (7, 14_999_999)] {
+            let out = ustry_for_usdc_at_spread(&e, usdc, nav, 15);
+            assert!(out * nav * (BPS + 15) <= usdc * SCALE * BPS);
+            assert!((out + 1) * nav * (BPS + 15) > usdc * SCALE * BPS);
+            assert!(ustry_value(&e, out, nav) <= usdc);
         }
     }
 

@@ -14,9 +14,14 @@
 # (daily cap 2 %, divided by 4). With a single 100 USDC deposit a user could
 # take only 0.50 USDC instantly, so by default the deployer deposits
 # 10,000 USDC of mock USDC first. Pass -SeedUsdc 0 to skip.
+#
+# Outside buyer: creates (once) and funds the "outside-buyer" identity, a
+# plain G account that is not a vault user. It gets USDC and USTRY trustlines
+# and is topped up to -BuyerUsdc mock USDC, ready to call buy_ustry.
 
 param(
-    [int]$SeedUsdc = 10000
+    [int]$SeedUsdc = 10000,
+    [int]$BuyerUsdc = 1000
 )
 
 $Net   = "testnet"
@@ -69,7 +74,7 @@ function Require-ContractId($map, $key) {
 }
 
 # ------------------------------------------------------------------
-Step "1/6 identities (guardian, treasury)"
+Step "1/7 identities (guardian, treasury)"
 foreach ($n in @("guardian", "treasury")) { Ensure-Identity $n }
 $Deployer = Addr "deployer"
 $Guardian = Addr "guardian"
@@ -79,7 +84,7 @@ Write-Host "   guardian $Guardian"
 Write-Host "   treasury $Treasury"
 
 # ------------------------------------------------------------------
-Step "2/6 build vault (demo features ON, testnet only)"
+Step "2/7 build vault (demo features ON, testnet only)"
 Push-Location (Join-Path $Root "contracts")
 & stellar contract build --package vault --features demo
 $code = $LASTEXITCODE
@@ -89,7 +94,7 @@ $Wasm = Join-Path $Root "contracts\target\wasm32v1-none\release\vault.wasm"
 if (-not (Test-Path $Wasm)) { Fail "vault.wasm not found at $Wasm" }
 
 # ------------------------------------------------------------------
-Step "3/6 read token and oracle ids from web\.env.local"
+Step "3/7 read token and oracle ids from web\.env.local"
 $EnvMap = Read-EnvFile $EnvFile
 $UsdcId  = Require-ContractId $EnvMap "NEXT_PUBLIC_USDC_ID"
 $UstryId = Require-ContractId $EnvMap "NEXT_PUBLIC_USTRY_ID"
@@ -99,7 +104,7 @@ Write-Host "   USTRY         $UstryId"
 Write-Host "   MockEtherfuse $EfId"
 
 # ------------------------------------------------------------------
-Step "4/6 deploy vault (alias $Alias)"
+Step "4/7 deploy vault (alias $Alias)"
 $VaultId = & stellar contract deploy --wasm $Wasm --source deployer --network $Net --alias $Alias '--' `
     --admin $Deployer `
     --guardian $Guardian `
@@ -113,7 +118,7 @@ if ($VaultId -cnotmatch '^C[A-Z2-7]{55}$') { Fail "unexpected deploy output: $Va
 Write-Host "   vault $VaultId"
 
 # ------------------------------------------------------------------
-Step "5/6 seed liquidity ($SeedUsdc USDC from deployer)"
+Step "5/7 seed liquidity ($SeedUsdc USDC from deployer)"
 if ($SeedUsdc -gt 0) {
     $Seed = [int64]$SeedUsdc * $Unit
     $UsdcAsset = "USDC:" + (Addr "usdc-issuer")
@@ -138,7 +143,37 @@ if ($SeedUsdc -gt 0) {
 }
 
 # ------------------------------------------------------------------
-Step "6/6 write NEXT_PUBLIC_VAULT_ID to web\.env.local"
+Step "6/7 outside buyer (buy_ustry demo account)"
+Ensure-Identity "outside-buyer"
+$Buyer = Addr "outside-buyer"
+Write-Host "   outside-buyer $Buyer"
+
+# A G account needs trustlines before it can hold the classic assets
+# behind the USDC and USTRY asset contracts.
+Write-Host "-> USDC trustline for outside-buyer"
+& stellar tx new change-trust --source outside-buyer --line ("USDC:" + (Addr "usdc-issuer")) --network $Net
+Check "outside-buyer USDC trustline failed"
+Write-Host "-> USTRY trustline for outside-buyer"
+& stellar tx new change-trust --source outside-buyer --line ("USTRY:" + (Addr "ustry-issuer")) --network $Net
+Check "outside-buyer USTRY trustline failed"
+
+if ($BuyerUsdc -gt 0) {
+    $Want = [int64]$BuyerUsdc * $Unit
+    $Have = & stellar contract invoke --id $UsdcId --source outside-buyer --network $Net '--' balance --id $Buyer 2>$null | Select-Object -Last 1
+    Check "could not read outside-buyer USDC balance"
+    $Have = [int64]("$Have".Trim().Trim('"'))
+    if ($Have -lt $Want) {
+        $Top = $Want - $Have
+        Write-Host "-> mint $($Top / $Unit) USDC to outside-buyer (top up to $BuyerUsdc)"
+        & stellar contract invoke --id $UsdcId --source usdc-issuer --network $Net '--' mint --to $Buyer --amount $Top
+        Check "outside-buyer USDC mint failed"
+    } else {
+        Write-Host "-> outside-buyer already holds $($Have / $Unit) USDC"
+    }
+}
+
+# ------------------------------------------------------------------
+Step "7/7 write NEXT_PUBLIC_VAULT_ID to web\.env.local"
 $Out = @()
 $Found = $false
 foreach ($line in Get-Content -Path $EnvFile) {

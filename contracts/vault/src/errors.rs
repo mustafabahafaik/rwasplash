@@ -47,4 +47,14 @@ pub enum VaultError {
     NoEpoch = 24,
     /// fund_epoch: duration outside `min_epoch_secs..=max_epoch_secs`.
     InvalidDuration = 25,
+    /// buy_ustry: below `min_buy`.
+    BelowMinBuy = 26,
+    /// buy_ustry: the purchase would exceed today's buy cap.
+    BuyCapExceeded = 27,
+    /// buy_ustry: the vault holds less USTRY than the purchase needs.
+    InsufficientUstry = 28,
+    /// buy_ustry: the oracle publishes a NAV above the vault's buy price
+    /// (a rejected or not yet synced value). Selling now would let the buyer
+    /// redeem at the issuer for a profit paid by the vault's holders.
+    OracleAbovePrice = 29,
 }

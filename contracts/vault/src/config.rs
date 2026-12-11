@@ -73,6 +73,13 @@ pub struct Config {
     pub reward_vesting_secs: u64,
     pub min_epoch_secs: u64,
     pub max_epoch_secs: u64,
+    /// buy_ustry price = NAV + this spread (bps). The spread stays in the vault.
+    pub buy_spread_bps: u32,
+    /// USDC that buy_ustry accepts per clock day, bps of total assets.
+    /// A separate counter from the instant-exit cap.
+    pub buy_daily_cap_bps: u32,
+    /// Smallest buy_ustry purchase, USDC units.
+    pub min_buy: i128,
 }
 
 pub const CONFIG: Config = Config {
@@ -100,6 +107,9 @@ pub const CONFIG: Config = Config {
     reward_vesting_secs: 90 * DAY,
     min_epoch_secs: 3_600,
     max_epoch_secs: 365 * DAY,
+    buy_spread_bps: 15,
+    buy_daily_cap_bps: 200,
+    min_buy: SCALE, // 1 USDC
 };
 
 /// Fixed-point scale of the reward-per-share accumulator.

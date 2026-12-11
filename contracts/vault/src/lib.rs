@@ -21,7 +21,10 @@
 //!   minted as shares (5 % treasury, 5 % reward reserve).
 //! - Sponsor reward campaigns with 90-day vesting, see `rewards.rs`.
 //!
-//! buy_ustry comes later.
+//! - `buy_ustry`: outside accounts buy USTRY from the vault at NAV + 15 bps
+//!   (daily capped, own counter). The USDC goes to the buffer and the spread
+//!   stays with the holders. There is no reverse direction: nobody can sell
+//!   USTRY to the vault.
 
 mod config;
 mod errors;
@@ -35,11 +38,14 @@ pub use config::{Config, CONFIG, DAY, SCALE, SHARE_DECIMALS};
 pub use errors::VaultError;
 pub use oracle::NavData;
 pub use rewards::{Epoch, RewardInfo, UserRewards};
-pub use storage::{Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, WithdrawRequest};
+pub use storage::{
+    Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, UsageStats,
+    WithdrawRequest,
+};
 
 use events::{
     Deposit, EpochFunded, ModeChanged, NavRejected, NavSynced, Paused, Rebalanced, RewardsClaimed,
-    Unpaused, WithdrawClaimed, WithdrawInstant, WithdrawRequested, WithdrawSettled,
+    Unpaused, UstryBought, WithdrawClaimed, WithdrawInstant, WithdrawRequested, WithdrawSettled,
 };
 use oracle::OracleClient;
 use soroban_sdk::{
@@ -113,6 +119,25 @@ pub struct QueueInfo {
     pub min_request: i128,
     pub max_open_per_user: u32,
     pub paused: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuyInfo {
+    /// USDC per 1 USTRY for buy_ustry (accepted NAV + spread, rounded up).
+    pub price: i128,
+    pub nav: i128,
+    pub spread_bps: u32,
+    /// USDC buy_ustry accepts per clock day (bps of total assets).
+    pub daily_cap: i128,
+    pub used_today: i128,
+    pub remaining_today: i128,
+    /// USTRY the vault holds (upper bound of a single purchase).
+    pub ustry_available: i128,
+    pub min_buy: i128,
+    /// A purchase is possible right now: fresh NAV, Normal mode, not paused,
+    /// oracle not above the price, cap and USTRY left.
+    pub open: bool,
 }
 
 #[contract]
@@ -794,9 +819,133 @@ impl SavingsVault {
         rewards::user_view(&e, &user)
     }
 
+    // ------------------------------------------------------------ buy_ustry
+
+    /// An outside account buys USTRY from the vault at NAV + 15 bps.
+    /// `usdc_amount` goes into the liquid buffer; USTRY leaves the vault. The
+    /// spread stays with the share holders, so the share price never drops.
+    /// Daily capped (2 % of total assets, a separate counter from instant
+    /// exits). Blocked when paused, in ExitOnly, with a stale NAV, or while
+    /// the oracle publishes a NAV above the buy price. One direction only:
+    /// there is no way to sell USTRY to the vault.
+    pub fn buy_ustry(e: Env, buyer: Address, usdc_amount: i128, min_ustry_out: i128) -> i128 {
+        buyer.require_auth();
+        storage::bump_instance(&e);
+        require_not_paused(&e);
+        if storage::mode(&e) != Mode::Normal {
+            panic_with_error!(&e, VaultError::ExitOnly);
+        }
+        require_fresh(&e);
+        if usdc_amount < CONFIG.min_buy {
+            panic_with_error!(&e, VaultError::BelowMinBuy);
+        }
+
+        let nav = storage::nav(&e).nav;
+        let price = math::buy_price(&e, nav, CONFIG.buy_spread_bps);
+        if oracle(&e).nav().nav > price {
+            panic_with_error!(&e, VaultError::OracleAbovePrice);
+        }
+        let out = math::ustry_for_usdc_at_spread(&e, usdc_amount, nav, CONFIG.buy_spread_bps);
+        if out <= 0 {
+            panic_with_error!(&e, VaultError::ZeroOutput);
+        }
+        if out < min_ustry_out {
+            panic_with_error!(&e, VaultError::Slippage);
+        }
+
+        let day = now(&e) / DAY;
+        let cap = math::bps_floor(&e, total_assets(&e), CONFIG.buy_daily_cap_bps);
+        let mut daily = storage::daily_buy(&e, day);
+        daily.used = math::add(&e, daily.used, usdc_amount);
+        if daily.used > cap {
+            panic_with_error!(&e, VaultError::BuyCapExceeded);
+        }
+
+        let mut b = storage::book(&e);
+        if out > b.ustry {
+            panic_with_error!(&e, VaultError::InsufficientUstry);
+        }
+
+        // Pull the buyer's USDC first, then book, then pay out USTRY.
+        let t = storage::tokens(&e);
+        let me = e.current_contract_address();
+        token::TokenClient::new(&e, &t.usdc).transfer(&buyer, &me, &usdc_amount);
+        b.usdc = math::add(&e, b.usdc, usdc_amount);
+        b.ustry = math::sub(&e, b.ustry, out);
+        storage::set_book(&e, &b);
+        storage::set_daily_buy(&e, &daily);
+
+        let mut u = storage::usage(&e);
+        u.buys += 1;
+        u.usdc_volume = math::add(&e, u.usdc_volume, usdc_amount);
+        u.ustry_volume = math::add(&e, u.ustry_volume, out);
+        if storage::record_buyer(&e, &buyer) {
+            u.unique_buyers += 1;
+        }
+        storage::set_usage(&e, &u);
+
+        token::TokenClient::new(&e, &t.ustry).transfer(&me, &buyer, &out);
+
+        UstryBought {
+            buyer,
+            usdc_in: usdc_amount,
+            ustry_out: out,
+            price,
+        }
+        .publish(&e);
+        out
+    }
+
+    /// USTRY that `usdc_amount` buys at the current buy price (no checks
+    /// besides the sign; `buy_info().open` says whether buying is possible).
+    pub fn preview_buy(e: Env, usdc_amount: i128) -> i128 {
+        if usdc_amount < 0 {
+            panic_with_error!(&e, VaultError::InvalidAmount);
+        }
+        let nav = storage::nav(&e).nav;
+        math::ustry_for_usdc_at_spread(&e, usdc_amount, nav, CONFIG.buy_spread_bps)
+    }
+
+    pub fn buy_info(e: Env) -> BuyInfo {
+        let n = storage::nav(&e);
+        let t = now(&e);
+        let price = math::buy_price(&e, n.nav, CONFIG.buy_spread_bps);
+        let cap = math::bps_floor(&e, total_assets(&e), CONFIG.buy_daily_cap_bps);
+        let used = storage::daily_buy(&e, t / DAY).used;
+        let remaining = if cap > used { cap - used } else { 0 };
+        let ustry = storage::book(&e).ustry;
+        let open = !storage::paused(&e)
+            && storage::mode(&e) == Mode::Normal
+            && is_fresh(&n, t)
+            && oracle(&e).nav().nav <= price
+            && remaining >= CONFIG.min_buy
+            && ustry > 0;
+        BuyInfo {
+            price,
+            nav: n.nav,
+            spread_bps: CONFIG.buy_spread_bps,
+            daily_cap: cap,
+            used_today: used,
+            remaining_today: remaining,
+            ustry_available: ustry,
+            min_buy: CONFIG.min_buy,
+            open,
+        }
+    }
+
+    /// buy_ustry counters: purchases, USDC and USTRY volume, distinct buyers.
+    pub fn usage_stats(e: Env) -> UsageStats {
+        storage::usage(&e)
+    }
+
+    /// Number of buy_ustry purchases made by `buyer`.
+    pub fn buyer_purchases(e: Env, buyer: Address) -> u64 {
+        storage::buyer_count(&e, &buyer)
+    }
+
     // ------------------------------------------------------------ guardian
 
-    /// Stops deposits and instant exits (and later buy_ustry). Never the queue.
+    /// Stops deposits, instant exits and buy_ustry. Never the queue.
     pub fn pause(e: Env) {
         let guardian = storage::roles(&e).guardian;
         guardian.require_auth();

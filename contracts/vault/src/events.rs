@@ -170,3 +170,15 @@ pub struct RewardsForfeited {
     /// Principal shares that left the account and triggered it.
     pub principal_out: i128,
 }
+
+/// An outside account bought USTRY from the vault at NAV + spread.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UstryBought {
+    #[topic]
+    pub buyer: Address,
+    pub usdc_in: i128,
+    pub ustry_out: i128,
+    /// USDC per 1 USTRY, scale 1e7 (NAV + spread, rounded up).
+    pub price: i128,
+}

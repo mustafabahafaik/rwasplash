@@ -1442,3 +1442,277 @@ fn reward_invariants_hold_through_mixed_activity() {
     let i = t.vault.reward_info();
     assert!(i.released_total > 0 && i.released_total <= i.funded_total);
 }
+
+// ---------------------------------------------------------------- buy_ustry
+
+/// Whale deposit of 100k: ~92k in USTRY, buy cap 2 % = ~2k USDC a day.
+fn setup_with_liquidity<'a>() -> (T<'a>, Address) {
+    let t = setup();
+    let whale = t.user(200_000 * ONE);
+    t.vault.deposit(&whale, &(100_000 * ONE), &0);
+    (t, whale)
+}
+
+#[test]
+fn buy_price_is_nav_plus_15_bps() {
+    let (t, _) = setup_with_liquidity();
+    let info = t.vault.buy_info();
+    assert_eq!(info.nav, NAV0);
+    assert_eq!(info.spread_bps, 15);
+    // 1.07 * 1.0015 = 1.071605
+    assert_eq!(info.price, 10_716_050);
+    assert!(info.open);
+
+    let amount = 1_000 * ONE;
+    // floor(1000 / 1.071605) = 933.1796697 USTRY
+    let expected = amount * ONE / info.price;
+    assert_eq!(expected, 9_331_796_697);
+    assert_eq!(t.vault.preview_buy(&amount), expected);
+
+    let buyer = t.user(amount);
+    let book = t.vault.accounting();
+    let out = t.vault.buy_ustry(&buyer, &amount, &expected);
+    assert_eq!(out, expected);
+
+    let ev = UstryBought {
+        buyer: buyer.clone(),
+        usdc_in: amount,
+        ustry_out: out,
+        price: info.price,
+    }
+    .to_xdr(&t.env, &t.vault.address);
+    assert!(t
+        .env
+        .events()
+        .all()
+        .filter_by_contract(&t.vault.address)
+        .events()
+        .contains(&ev));
+
+    // Buyer paid USDC, got USTRY; internal accounting followed.
+    assert_eq!(t.usdc().balance(&buyer), 0);
+    assert_eq!(t.ustry().balance(&buyer), out);
+    let after = t.vault.accounting();
+    assert_eq!(after.usdc, book.usdc + amount);
+    assert_eq!(after.ustry, book.ustry - out);
+    // Paid price >= NAV + 15 bps (rounding in the vault's favor).
+    assert!(out * info.price <= amount * ONE);
+    t.check_invariants();
+}
+
+#[test]
+fn buying_never_lowers_the_share_price() {
+    let (t, whale) = setup_with_liquidity();
+    for amount in [ONE, 12_345_678, 500 * ONE, 1_234 * ONE] {
+        let buyer = t.user(amount);
+        let before = t.price();
+        let ta = t.vault.total_assets();
+        t.vault.buy_ustry(&buyer, &amount, &0);
+        assert_price_not_lower(before, t.price());
+        // The spread stays inside: total assets grow by ~15 bps of the amount.
+        let gain = t.vault.total_assets() - ta;
+        assert!(gain > 0);
+        assert!(gain >= amount * 14 / 10_000 && gain <= amount * 15 / 10_000 + 1);
+        t.check_invariants();
+    }
+    // Share holders exit with the gain: value of the whale's shares went up.
+    let s = t.shares().balance(&whale);
+    assert!(t.vault.value_of(&s) >= 99_999 * ONE);
+}
+
+#[test]
+fn buy_is_blocked_when_paused_exit_only_or_nav_stale() {
+    let (t, _) = setup_with_liquidity();
+    let buyer = t.user(10_000 * ONE);
+
+    // Paused.
+    t.vault.pause();
+    assert!(!t.vault.buy_info().open);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::Paused)))
+    );
+    t.vault.unpause();
+    t.vault.buy_ustry(&buyer, &(10 * ONE), &0);
+
+    // ExitOnly after a soft NAV drop.
+    t.post_nav(10_600_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.vault.mode(), Mode::ExitOnly);
+    assert!(!t.vault.buy_info().open);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::ExitOnly)))
+    );
+    t.vault.resume();
+    t.vault.buy_ustry(&buyer, &(10 * ONE), &0);
+
+    // Stale NAV.
+    t.wait_days(2);
+    assert!(!t.vault.nav_info().fresh);
+    assert!(!t.vault.buy_info().open);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::StaleNav)))
+    );
+    t.next_day();
+    t.vault.buy_ustry(&buyer, &(10 * ONE), &0);
+    t.check_invariants();
+}
+
+#[test]
+fn buy_rejects_small_amounts_slippage_and_refused_oracle_price() {
+    let (t, _) = setup_with_liquidity();
+    let buyer = t.user(10_000 * ONE);
+
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(ONE - 1), &0),
+        Err(Ok(err(VaultError::BelowMinBuy)))
+    );
+    let quote = t.vault.preview_buy(&(100 * ONE));
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(100 * ONE), &(quote + 1)),
+        Err(Ok(err(VaultError::Slippage)))
+    );
+    assert_eq!(t.vault.buy_ustry(&buyer, &(100 * ONE), &quote), quote);
+
+    // Attack: the oracle shows 1.31, the vault refuses it. Selling at
+    // 1.0716 now would let the buyer redeem at the issuer for 1.31.
+    t.post_nav(13_100_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Rejected);
+    assert!(!t.vault.buy_info().open);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(100 * ONE), &0),
+        Err(Ok(err(VaultError::OracleAbovePrice)))
+    );
+    // Back to the accepted value: buying works again.
+    t.post_nav(NAV0);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    t.vault.buy_ustry(&buyer, &(100 * ONE), &0);
+    t.check_invariants();
+}
+
+#[test]
+fn buy_fails_when_the_vault_has_too_little_ustry() {
+    let t = setup();
+    // Oracle shows a slightly lower NAV the vault has not synced yet: the
+    // vault does not invest (it never trades at an unaccepted price), so a
+    // deposit stays all USDC.
+    t.post_nav(NAV0 - 10_000);
+    let whale = t.user(100_000 * ONE);
+    t.vault.deposit(&whale, &(100_000 * ONE), &0);
+    assert_eq!(t.vault.accounting().ustry, 0);
+    assert!(!t.vault.buy_info().open);
+
+    let buyer = t.user(100 * ONE);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &(100 * ONE), &0),
+        Err(Ok(err(VaultError::InsufficientUstry)))
+    );
+    // Nothing moved.
+    assert_eq!(t.usdc().balance(&buyer), 100 * ONE);
+    assert_eq!(t.vault.usage_stats(), UsageStats::default());
+}
+
+#[test]
+fn buy_daily_cap_is_separate_from_the_instant_exit_cap() {
+    let (t, whale) = setup_with_liquidity();
+    let buyer = t.user(10_000 * ONE);
+
+    // An instant exit does not touch the buy counter.
+    let exit = t.vault.withdraw_instant(&whale, &t.shares_worth(300 * ONE), &0);
+    let exit_used = t.vault.buffer_info().used_today;
+    assert_eq!(exit_used, exit);
+    assert_eq!(t.vault.buy_info().used_today, 0);
+
+    // 2 % of total assets.
+    let info = t.vault.buy_info();
+    assert_eq!(info.daily_cap, t.vault.total_assets() * 200 / 10_000);
+    assert_eq!(info.remaining_today, info.daily_cap);
+
+    // Use the whole buy cap; the exit counter does not move.
+    t.vault.buy_ustry(&buyer, &(1_000 * ONE), &0);
+    let rest = t.vault.buy_info().remaining_today;
+    t.vault.buy_ustry(&buyer, &rest, &0);
+    let info = t.vault.buy_info();
+    assert_eq!(info.used_today, 1_000 * ONE + rest);
+    assert!(info.remaining_today < ONE);
+    assert!(!info.open);
+    assert_eq!(t.vault.buffer_info().used_today, exit_used);
+    assert_eq!(
+        t.vault.try_buy_ustry(&buyer, &ONE, &0),
+        Err(Ok(err(VaultError::BuyCapExceeded)))
+    );
+    t.check_invariants();
+
+    // Instant exits still have their own room today.
+    t.vault.withdraw_instant(&whale, &t.shares_worth(100 * ONE), &0);
+    assert!(t.vault.buffer_info().used_today > exit_used);
+    assert_eq!(t.vault.buy_info().used_today, 1_000 * ONE + rest);
+
+    // Next day the buy counter resets.
+    t.next_day();
+    assert_eq!(t.vault.buy_info().used_today, 0);
+    t.vault.buy_ustry(&buyer, &(500 * ONE), &0);
+    t.check_invariants();
+}
+
+#[test]
+fn usage_counters_count_buys_volume_and_distinct_buyers() {
+    let (t, _) = setup_with_liquidity();
+    assert_eq!(t.vault.usage_stats(), UsageStats::default());
+    let a = t.user(1_000 * ONE);
+    let b = t.user(1_000 * ONE);
+
+    let o1 = t.vault.buy_ustry(&a, &(50 * ONE), &0);
+    let s = t.vault.usage_stats();
+    assert_eq!((s.buys, s.unique_buyers), (1, 1));
+    assert_eq!((s.usdc_volume, s.ustry_volume), (50 * ONE, o1));
+
+    // Same buyer again: buys up, distinct buyers unchanged.
+    let o2 = t.vault.buy_ustry(&a, &(20 * ONE), &0);
+    let s = t.vault.usage_stats();
+    assert_eq!((s.buys, s.unique_buyers), (2, 1));
+    assert_eq!((s.usdc_volume, s.ustry_volume), (70 * ONE, o1 + o2));
+
+    // New buyer.
+    let o3 = t.vault.buy_ustry(&b, &(5 * ONE), &0);
+    let s = t.vault.usage_stats();
+    assert_eq!(
+        s,
+        UsageStats {
+            buys: 3,
+            usdc_volume: 75 * ONE,
+            ustry_volume: o1 + o2 + o3,
+            unique_buyers: 2,
+        }
+    );
+    assert_eq!(t.vault.buyer_purchases(&a), 2);
+    assert_eq!(t.vault.buyer_purchases(&b), 1);
+    assert_eq!(t.vault.buyer_purchases(&t.admin), 0);
+
+    // A failed purchase counts nothing.
+    let _ = t.vault.try_buy_ustry(&b, &(ONE - 1), &0);
+    assert_eq!(t.vault.usage_stats().buys, 3);
+}
+
+#[test]
+fn buy_ustry_needs_the_buyers_authorization() {
+    let (t, _) = setup_with_liquidity();
+    let buyer = t.user(100 * ONE);
+    t.vault.buy_ustry(&buyer, &(10 * ONE), &0);
+    assert_eq!(t.env.auths()[0].0, buyer);
+
+    // Someone else cannot spend the buyer's USDC.
+    let stranger = Address::generate(&t.env);
+    t.env.mock_auths(&[MockAuth {
+        address: &stranger,
+        invoke: &MockAuthInvoke {
+            contract: &t.vault.address,
+            fn_name: "buy_ustry",
+            args: (buyer.clone(), 10 * ONE, 0_i128).into_val(&t.env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0).is_err());
+}
