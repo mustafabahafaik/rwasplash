@@ -1,0 +1,72 @@
+// Browser side of "Get test USDC": calls /api/test-usdc and, when the account
+// has no USDC trustline yet, has Freighter sign a changeTrust first.
+import { Asset, BASE_FEE, Operation, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
+import { config } from "./config";
+import { signTransaction } from "./wallet";
+
+type FaucetReply =
+  | { status: "minted"; amount: number; hash?: string; funded: boolean }
+  | { status: "need_trustline"; code: string; issuer: string; funded: boolean }
+  | { status: "limited"; nextAt: number }
+  | { status: "error"; error: string };
+
+export type FaucetResult =
+  | { kind: "minted"; amount: number; hash?: string }
+  | { kind: "limited"; nextAt: Date };
+
+async function callFaucet(address: string): Promise<FaucetReply> {
+  const res = await fetch("/api/test-usdc", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address }),
+  });
+  try {
+    return (await res.json()) as FaucetReply;
+  } catch {
+    return { status: "error", error: `Faucet returned HTTP ${res.status}` };
+  }
+}
+
+async function addTrustline(address: string, code: string, issuer: string) {
+  const server = new rpc.Server(config.rpcUrl);
+  const account = await server.getAccount(address);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })
+    .addOperation(Operation.changeTrust({ asset: new Asset(code, issuer) }))
+    .setTimeout(180)
+    .build();
+
+  const signed = await signTransaction(tx.toXDR(), address);
+  const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed, config.networkPassphrase));
+  if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+    throw new Error(`Trustline transaction was not accepted (${sent.status})`);
+  }
+  const final = await server.pollTransaction(sent.hash, { attempts: 30 });
+  if (final.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+    throw new Error(`Trustline transaction ${final.status.toLowerCase()}`);
+  }
+}
+
+export async function getTestUsdc(address: string, onStep: (step: string) => void): Promise<FaucetResult> {
+  onStep("Checking your testnet account…");
+  let reply = await callFaucet(address);
+
+  if (reply.status === "need_trustline") {
+    onStep(
+      `${reply.funded ? "Account funded with test XLM. " : ""}Approve the USDC trustline in Freighter…`,
+    );
+    await addTrustline(address, reply.code, reply.issuer);
+    onStep("Trustline added. Minting 1,000 test USDC…");
+    reply = await callFaucet(address);
+  }
+
+  switch (reply.status) {
+    case "minted":
+      return { kind: "minted", amount: reply.amount, hash: reply.hash };
+    case "limited":
+      return { kind: "limited", nextAt: new Date(reply.nextAt) };
+    case "need_trustline":
+      throw new Error("The USDC trustline is still missing. Try again in a few seconds.");
+    default:
+      throw new Error(reply.error);
+  }
+}

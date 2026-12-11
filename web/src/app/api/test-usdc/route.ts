@@ -1,0 +1,93 @@
+// POST /api/test-usdc { address }
+// Testnet faucet for our mock USDC. Runs on the server only: the usdc-issuer
+// secret (USDC_ISSUER_SECRET in web/.env.local) never reaches the browser.
+//
+// 1. Account missing on testnet -> fund it with friendbot.
+// 2. No USDC trustline -> reply "need_trustline"; the browser signs a
+//    changeTrust with Freighter and calls again.
+// 3. Otherwise mint 1,000 USDC, at most once a day per address (in memory).
+import { Asset, Keypair, StrKey, contract, rpc } from "@stellar/stellar-sdk";
+import { config, SCALE } from "@/lib/config";
+import { usdcClient } from "@/lib/contracts";
+import { accountExists, trustlineBalance } from "@/lib/ledger";
+
+const MINT_AMOUNT = BigInt(1_000 * SCALE);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Survives dev hot reloads; resets when the server restarts (good enough for a demo).
+const g = globalThis as typeof globalThis & { __testUsdcMints?: Map<string, number> };
+const lastMint = (g.__testUsdcMints ??= new Map<string, number>());
+
+const json = (body: object, status = 200) => Response.json(body, { status });
+
+export async function POST(request: Request) {
+  let address: unknown;
+  try {
+    ({ address } = await request.json());
+  } catch {
+    return json({ status: "error", error: "Body must be JSON: { address }" }, 400);
+  }
+  if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
+    return json({ status: "error", error: "Not a valid Stellar account address (G...)" }, 400);
+  }
+
+  const secret = process.env.USDC_ISSUER_SECRET;
+  if (!secret || !config.contracts.usdc) {
+    return json({ status: "error", error: "Faucet not configured: USDC_ISSUER_SECRET or NEXT_PUBLIC_USDC_ID missing" }, 500);
+  }
+  let issuer: Keypair;
+  try {
+    issuer = Keypair.fromSecret(secret);
+  } catch {
+    return json({ status: "error", error: "USDC_ISSUER_SECRET is not a valid secret key" }, 500);
+  }
+  const asset = new Asset("USDC", issuer.publicKey());
+  if (asset.contractId(config.networkPassphrase) !== config.contracts.usdc) {
+    return json({ status: "error", error: "USDC_ISSUER_SECRET does not match NEXT_PUBLIC_USDC_ID" }, 500);
+  }
+
+  const server = new rpc.Server(config.rpcUrl);
+
+  // 1. Create the account with friendbot if it does not exist yet.
+  let funded = false;
+  let trusted: bigint | null;
+  try {
+    if (!(await accountExists(server, address))) {
+      try {
+        await server.fundAddress(address, config.friendbotUrl);
+        funded = true;
+      } catch (e) {
+        return json({ status: "error", error: `Friendbot could not fund the account: ${String(e)}` }, 502);
+      }
+    }
+    trusted = await trustlineBalance(server, address, asset);
+  } catch (e) {
+    return json({ status: "error", error: `Testnet RPC error: ${e instanceof Error ? e.message : String(e)}` }, 502);
+  }
+
+  // 2. The account must trust our USDC before it can receive it.
+  if (trusted === null) {
+    return json({ status: "need_trustline", code: asset.getCode(), issuer: asset.getIssuer(), funded });
+  }
+
+  // 3. Rate limit, then mint. The slot is taken before the mint so two
+  //    parallel requests cannot both pass, and released if the mint fails.
+  const now = Date.now();
+  const prev = lastMint.get(address);
+  if (prev !== undefined && now - prev < DAY_MS) {
+    return json({ status: "limited", nextAt: prev + DAY_MS }, 429);
+  }
+  lastMint.set(address, now);
+
+  try {
+    const { signTransaction } = contract.basicNodeSigner(issuer, config.networkPassphrase);
+    const usdc = await usdcClient({ publicKey: issuer.publicKey(), signTransaction });
+    const tx = await usdc.mint({ to: address, amount: MINT_AMOUNT });
+    const sent = await tx.signAndSend();
+    const hash = sent.sendTransactionResponse?.hash;
+    return json({ status: "minted", amount: Number(MINT_AMOUNT) / SCALE, hash, funded });
+  } catch (e) {
+    lastMint.delete(address);
+    return json({ status: "error", error: `Mint failed: ${e instanceof Error ? e.message : String(e)}` }, 502);
+  }
+}

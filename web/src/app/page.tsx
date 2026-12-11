@@ -1,3 +1,4 @@
+import Link from "next/link";
 import DeadCapitalMeter from "@/components/DeadCapitalMeter";
 import NavTicker from "@/components/NavTicker";
 
@@ -22,6 +23,12 @@ export default function Home() {
           distribution layer that turns issued RWAs into capital that is actually used.
         </p>
         <NavTicker />
+        <Link
+          href="/app"
+          className="mt-2 w-fit rounded-lg bg-neutral-100 px-5 py-2.5 font-medium text-neutral-900 hover:bg-white"
+        >
+          Start saving
+        </Link>
       </header>
 
       <DeadCapitalMeter />
