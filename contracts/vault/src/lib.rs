@@ -17,23 +17,29 @@
 //! - Guardian `pause` stops deposits and instant exits only. The queue
 //!   (request / process / claim) can never be paused.
 //!
-//! Fees, rewards and buy_ustry come later.
+//! - Performance fee: 10 % of accepted NAV gains above the high-water mark,
+//!   minted as shares (5 % treasury, 5 % reward reserve).
+//! - Sponsor reward campaigns with 90-day vesting, see `rewards.rs`.
+//!
+//! buy_ustry comes later.
 
 mod config;
 mod errors;
 mod events;
 mod math;
 mod oracle;
+mod rewards;
 mod storage;
 
 pub use config::{Config, CONFIG, DAY, SCALE, SHARE_DECIMALS};
 pub use errors::VaultError;
 pub use oracle::NavData;
+pub use rewards::{Epoch, RewardInfo, UserRewards};
 pub use storage::{Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, WithdrawRequest};
 
 use events::{
-    Deposit, ModeChanged, NavRejected, NavSynced, Paused, Rebalanced, Unpaused, WithdrawClaimed,
-    WithdrawInstant, WithdrawRequested, WithdrawSettled,
+    Deposit, EpochFunded, ModeChanged, NavRejected, NavSynced, Paused, Rebalanced, RewardsClaimed,
+    Unpaused, WithdrawClaimed, WithdrawInstant, WithdrawRequested, WithdrawSettled,
 };
 use oracle::OracleClient;
 use soroban_sdk::{
@@ -114,9 +120,22 @@ pub struct SavingsVault;
 
 // ---------------------------------------------------------------- SEP-41 share
 
+// Every share movement checkpoints rewards first. Shares leaving an account
+// (transfer out, burn) forfeit the same fraction of its unvested rewards,
+// exactly like a withdrawal, so moving shares cannot dodge the forfeit.
 #[contractimpl(contracttrait)]
 impl FungibleToken for SavingsVault {
     type ContractType = Compose<(TotalSupply,)>;
+
+    fn transfer(e: &Env, from: Address, to: MuxedAddress, amount: i128) {
+        share_move_hooks(e, &from, &to.address(), amount);
+        Base::transfer(e, &from, &to, amount);
+    }
+
+    fn transfer_from(e: &Env, spender: Address, from: Address, to: Address, amount: i128) {
+        share_move_hooks(e, &from, &to, amount);
+        Base::transfer_from(e, &spender, &from, &to, amount);
+    }
 }
 
 #[contractimpl(contracttrait)]
@@ -125,7 +144,26 @@ impl FungibleTotalSupply for SavingsVault {}
 /// SEP-41 requires burn/burn_from. Burning shares only donates their value to
 /// the other holders; it cannot take anything out of the vault.
 #[contractimpl(contracttrait)]
-impl FungibleBurnable for SavingsVault {}
+impl FungibleBurnable for SavingsVault {
+    fn burn(e: &Env, from: Address, amount: i128) {
+        rewards::on_exit(e, &from, amount);
+        TotalSupply::burn(e, &from, amount);
+    }
+
+    fn burn_from(e: &Env, spender: Address, from: Address, amount: i128) {
+        rewards::on_exit(e, &from, amount);
+        TotalSupply::burn_from(e, &spender, &from, amount);
+    }
+}
+
+fn share_move_hooks(e: &Env, from: &Address, to: &Address, amount: i128) {
+    if from == to {
+        rewards::checkpoint(e, from);
+        return;
+    }
+    rewards::on_exit(e, from, amount);
+    rewards::checkpoint(e, to);
+}
 
 // ---------------------------------------------------------------- vault
 
@@ -172,6 +210,13 @@ impl SavingsVault {
             },
         );
         storage::set_nav(&e, &first);
+        rewards::set_state(
+            &e,
+            &rewards::RewardState {
+                fee_hwm: first.nav,
+                ..Default::default()
+            },
+        );
         storage::set_mode(&e, Mode::Normal);
         storage::set_book(&e, &Book::default());
         storage::bump_instance(&e);
@@ -354,40 +399,11 @@ impl SavingsVault {
             panic_with_error!(&e, VaultError::BelowMinDeposit);
         }
 
-        let supply = active_supply(&e);
-        let ta_before = total_assets(&e);
-
-        let t = storage::tokens(&e);
-        token::TokenClient::new(&e, &t.usdc).transfer(
-            &user,
-            e.current_contract_address(),
-            &usdc_amount,
-        );
-        let mut b = storage::book(&e);
-        b.usdc = math::add(&e, b.usdc, usdc_amount);
-        storage::set_book(&e, &b);
-
-        rebalance_internal(&e);
-
-        let added = math::sub(&e, total_assets(&e), ta_before);
-        if added <= 0 {
-            panic_with_error!(&e, VaultError::ZeroOutput);
-        }
-        let mut shares = math::shares_for_assets(&e, added, supply, ta_before);
-        if supply == 0 {
-            if shares <= CONFIG.dead_shares {
-                panic_with_error!(&e, VaultError::DepositTooSmall);
-            }
-            TotalSupply::mint(&e, &e.current_contract_address(), CONFIG.dead_shares);
-            shares -= CONFIG.dead_shares;
-        }
-        if shares <= 0 {
-            panic_with_error!(&e, VaultError::ZeroOutput);
-        }
+        rewards::checkpoint(&e, &user);
+        let shares = deposit_usdc(&e, &user, usdc_amount, &user);
         if shares < min_shares {
             panic_with_error!(&e, VaultError::Slippage);
         }
-        TotalSupply::mint(&e, &user, shares);
 
         Deposit {
             user,
@@ -438,6 +454,7 @@ impl SavingsVault {
         }
 
         // Effects, then the outgoing transfer.
+        rewards::on_exit(&e, &user, shares);
         burn_shares(&e, &user, shares);
         b.usdc -= q.usdc;
         storage::set_book(&e, &b);
@@ -484,6 +501,7 @@ impl SavingsVault {
         }
 
         // Escrow: plain share transfer user -> vault (the user already authorized).
+        rewards::on_exit(&e, &user, shares);
         let me = e.current_contract_address();
         Base::update(&e, Some(&user), Some(&me), shares);
         emit_transfer(&e, &user, &me, None, shares);
@@ -688,6 +706,94 @@ impl SavingsVault {
         }
     }
 
+    // ------------------------------------------------------------ rewards
+
+    /// Sponsor funds a reward campaign: `usdc_amount` is deposited and the
+    /// shares go to the vault's reward reserve. Budget = those shares + the
+    /// free reserve (accumulated performance fees and forfeits), streamed to
+    /// user shares over `duration_secs`. One campaign at a time; an ended but
+    /// unclosed one is closed first. Blocked like a deposit (pause, ExitOnly,
+    /// stale NAV).
+    pub fn fund_epoch(e: Env, sponsor: Address, usdc_amount: i128, duration_secs: u64) -> u32 {
+        sponsor.require_auth();
+        storage::bump_instance(&e);
+        require_not_paused(&e);
+        if storage::mode(&e) != Mode::Normal {
+            panic_with_error!(&e, VaultError::ExitOnly);
+        }
+        require_fresh(&e);
+        if usdc_amount < CONFIG.min_deposit {
+            panic_with_error!(&e, VaultError::BelowMinDeposit);
+        }
+        if duration_secs < CONFIG.min_epoch_secs || duration_secs > CONFIG.max_epoch_secs {
+            panic_with_error!(&e, VaultError::InvalidDuration);
+        }
+        if let Some(prev) = rewards::epoch(&e) {
+            if !prev.closed && now(&e) < prev.end {
+                panic_with_error!(&e, VaultError::EpochActive);
+            }
+        }
+        rewards::sync(&e);
+        let me = e.current_contract_address();
+        let shares = deposit_usdc(&e, &sponsor, usdc_amount, &me);
+        let ep = rewards::start_epoch(&e, &sponsor, shares, duration_secs);
+        EpochFunded {
+            sponsor,
+            id: ep.id,
+            usdc: usdc_amount,
+            sponsor_shares: shares,
+            budget: ep.budget,
+            start: ep.start,
+            end: ep.end,
+        }
+        .publish(&e);
+        ep.id
+    }
+
+    /// Permissionless, after the campaign end. Returns the sponsor's part of
+    /// the unspent budget to the sponsor as shares; the reserve's part stays
+    /// for the next campaign. Returns the shares sent to the sponsor.
+    pub fn close_epoch(e: Env) -> i128 {
+        storage::bump_instance(&e);
+        let ev = rewards::close(&e);
+        let returned = ev.returned;
+        ev.publish(&e);
+        returned
+    }
+
+    /// Move accrued rewards into the 90-day vesting schedule (after releasing
+    /// what has already vested). Returns the shares added to vesting.
+    pub fn claim_rewards(e: Env, user: Address) -> i128 {
+        user.require_auth();
+        storage::bump_instance(&e);
+        let (added, vesting, vest_end) = rewards::claim(&e, &user);
+        if added > 0 {
+            RewardsClaimed {
+                user,
+                shares: added,
+                vesting,
+                vest_end,
+            }
+            .publish(&e);
+        }
+        added
+    }
+
+    /// Transfer vested reward shares from the reserve to the user.
+    pub fn release(e: Env, user: Address) -> i128 {
+        user.require_auth();
+        storage::bump_instance(&e);
+        rewards::release(&e, &user)
+    }
+
+    pub fn reward_info(e: Env) -> RewardInfo {
+        rewards::info(&e)
+    }
+
+    pub fn user_rewards(e: Env, user: Address) -> UserRewards {
+        rewards::user_view(&e, &user)
+    }
+
     // ------------------------------------------------------------ guardian
 
     /// Stops deposits and instant exits (and later buy_ustry). Never the queue.
@@ -728,20 +834,20 @@ fn oracle(e: &Env) -> OracleClient<'_> {
     OracleClient::new(e, &storage::tokens(e).oracle)
 }
 
-/// One clock for NAV staleness and rate limits (and later rewards/vesting).
+/// One clock for NAV staleness, rate limits, rewards and vesting.
 #[cfg(feature = "demo")]
-fn now(e: &Env) -> u64 {
+pub(crate) fn now(e: &Env) -> u64 {
     oracle(e).now()
 }
 
 #[cfg(not(feature = "demo"))]
-fn now(e: &Env) -> u64 {
+pub(crate) fn now(e: &Env) -> u64 {
     e.ledger().timestamp()
 }
 
 /// Assets not owed to anyone: gross minus settled claims, minus pending
 /// requests (at their request-time value). Never below 0.
-fn total_assets(e: &Env) -> i128 {
+pub(crate) fn total_assets(e: &Env) -> i128 {
     let b = storage::book(e);
     (unsettled_assets(e) - b.pending).max(0)
 }
@@ -757,7 +863,7 @@ fn unsettled_assets(e: &Env) -> i128 {
 
 /// Supply used for the share price: escrowed queue shares are excluded,
 /// just as their value is excluded from `total_assets`.
-fn active_supply(e: &Env) -> i128 {
+pub(crate) fn active_supply(e: &Env) -> i128 {
     math::sub(e, total_supply(e), storage::queue(e).escrowed)
 }
 
@@ -806,6 +912,9 @@ fn check_nav(e: &Env, cur: &NavData, p: &NavData, now: u64) -> Result<bool, NavR
 
 fn accept_nav(e: &Env, cur: &NavData, p: &NavData, forced: bool) {
     storage::set_nav(e, p);
+    if !forced {
+        rewards::take_performance_fee(e, cur.nav, p.nav);
+    }
     NavSynced {
         previous: cur.nav,
         nav: p.nav,
@@ -829,6 +938,40 @@ fn instant_quote(e: &Env, shares: i128, ta: i128) -> WithdrawPreview {
         usdc: gross - fee,
         fee,
     }
+}
+
+/// Take `usdc_amount` from `from`, book it, rebalance and mint shares to `to`.
+/// Shares are priced on the value the deposit actually added after the
+/// rebalance. The first deposit also locks the dead shares in the vault.
+fn deposit_usdc(e: &Env, from: &Address, usdc_amount: i128, to: &Address) -> i128 {
+    let supply = active_supply(e);
+    let ta_before = total_assets(e);
+
+    let t = storage::tokens(e);
+    token::TokenClient::new(e, &t.usdc).transfer(from, e.current_contract_address(), &usdc_amount);
+    let mut b = storage::book(e);
+    b.usdc = math::add(e, b.usdc, usdc_amount);
+    storage::set_book(e, &b);
+
+    rebalance_internal(e);
+
+    let added = math::sub(e, total_assets(e), ta_before);
+    if added <= 0 {
+        panic_with_error!(e, VaultError::ZeroOutput);
+    }
+    let mut shares = math::shares_for_assets(e, added, supply, ta_before);
+    if supply == 0 {
+        if shares <= CONFIG.dead_shares {
+            panic_with_error!(e, VaultError::DepositTooSmall);
+        }
+        TotalSupply::mint(e, &e.current_contract_address(), CONFIG.dead_shares);
+        shares -= CONFIG.dead_shares;
+    }
+    if shares <= 0 {
+        panic_with_error!(e, VaultError::ZeroOutput);
+    }
+    TotalSupply::mint(e, to, shares);
+    shares
 }
 
 /// Burn without a second `require_auth` (the caller already authorized the

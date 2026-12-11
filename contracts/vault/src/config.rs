@@ -64,6 +64,15 @@ pub struct Config {
     pub min_withdraw_request: i128,
     /// Open queue requests (pending or settled, not yet claimed) per address.
     pub max_open_requests: u32,
+    /// Performance fee on accepted NAV gains above the high-water mark.
+    pub perf_fee_bps: u32,
+    /// Part of the performance fee minted to the treasury; the rest goes to
+    /// the vault-held reward reserve (5 % + 5 % of the gain).
+    pub perf_fee_treasury_bps: u32,
+    /// Linear vesting of claimed rewards.
+    pub reward_vesting_secs: u64,
+    pub min_epoch_secs: u64,
+    pub max_epoch_secs: u64,
 }
 
 pub const CONFIG: Config = Config {
@@ -86,7 +95,15 @@ pub const CONFIG: Config = Config {
     dead_shares: 1_000,
     min_withdraw_request: SCALE, // 1 USDC
     max_open_requests: 3,
+    perf_fee_bps: 1_000,          // 10 % of the gain
+    perf_fee_treasury_bps: 5_000, // half of it: 5 % treasury, 5 % reward reserve
+    reward_vesting_secs: 90 * DAY,
+    min_epoch_secs: 3_600,
+    max_epoch_secs: 365 * DAY,
 };
+
+/// Fixed-point scale of the reward-per-share accumulator.
+pub const REWARD_PRECISION: i128 = 1_000_000_000_000_000_000;
 
 // Ledger TTL (about 5 s per ledger).
 pub const LEDGERS_PER_DAY: u32 = 17_280;

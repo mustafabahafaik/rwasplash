@@ -60,6 +60,10 @@ pub fn add(e: &Env, a: i128, b: i128) -> i128 {
     a.checked_add(b).unwrap_or_else(|| overflow(e))
 }
 
+pub fn mul(e: &Env, a: i128, b: i128) -> i128 {
+    a.checked_mul(b).unwrap_or_else(|| overflow(e))
+}
+
 pub fn sub(e: &Env, a: i128, b: i128) -> i128 {
     a.checked_sub(b).unwrap_or_else(|| overflow(e))
 }

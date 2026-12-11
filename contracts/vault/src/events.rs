@@ -98,3 +98,75 @@ pub struct Paused {
 pub struct Unpaused {
     pub by: Address,
 }
+
+/// Performance fee taken on an accepted NAV gain, minted as shares.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PerformanceFee {
+    pub nav: i128,
+    /// NAV the gain was measured from (max of previous NAV and high-water mark).
+    pub base_nav: i128,
+    pub gain_usdc: i128,
+    pub fee_usdc: i128,
+    pub treasury_shares: i128,
+    pub reserve_shares: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EpochFunded {
+    #[topic]
+    pub sponsor: Address,
+    pub id: u32,
+    pub usdc: i128,
+    pub sponsor_shares: i128,
+    /// sponsor_shares + accumulated reserve (performance fees, forfeits).
+    pub budget: i128,
+    pub start: u64,
+    pub end: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EpochClosed {
+    #[topic]
+    pub sponsor: Address,
+    pub id: u32,
+    pub budget: i128,
+    pub distributed: i128,
+    /// Unspent shares returned to the sponsor.
+    pub returned: i128,
+    /// Unspent shares of the reserve part, kept for the next campaign.
+    pub to_reserve: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RewardsClaimed {
+    #[topic]
+    pub user: Address,
+    /// Accrued shares moved into vesting.
+    pub shares: i128,
+    /// Shares now vesting (unvested before + new).
+    pub vesting: i128,
+    pub vest_end: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RewardsReleased {
+    #[topic]
+    pub user: Address,
+    pub shares: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RewardsForfeited {
+    #[topic]
+    pub user: Address,
+    /// Unvested + unclaimed reward shares returned to the reserve.
+    pub shares: i128,
+    /// Principal shares that left the account and triggered it.
+    pub principal_out: i128,
+}

@@ -39,4 +39,12 @@ pub enum VaultError {
     NotSettled = 20,
     /// claim: the request was already paid out.
     AlreadyClaimed = 21,
+    /// fund_epoch: a reward campaign is still running.
+    EpochActive = 22,
+    /// close_epoch: the campaign has not reached its end time.
+    EpochNotEnded = 23,
+    /// close_epoch: there is no open campaign.
+    NoEpoch = 24,
+    /// fund_epoch: duration outside `min_epoch_secs..=max_epoch_secs`.
+    InvalidDuration = 25,
 }

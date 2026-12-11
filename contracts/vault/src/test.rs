@@ -22,6 +22,7 @@ struct T<'a> {
     env: Env,
     admin: Address,
     guardian: Address,
+    treasury: Address,
     usdc: Address,
     ustry: Address,
     ef: MockEtherfuseClient<'a>,
@@ -80,6 +81,52 @@ impl<'a> T<'a> {
             self.ef.set_nav(&self.ef.nav().nav, &t);
         }
         assert_eq!(self.vault.sync_nav(), SyncResult::Accepted);
+    }
+    /// Let `days` pass without syncing the vault (oracle NAV value unchanged).
+    fn wait_days(&self, days: u32) {
+        #[cfg(feature = "demo")]
+        self.ef.demo_advance(&days, &0);
+        #[cfg(not(feature = "demo"))]
+        {
+            let t = self.env.ledger().timestamp() + days as u64 * DAY;
+            self.env.ledger().set_timestamp(t);
+        }
+    }
+    fn accrued(&self, who: &Address) -> i128 {
+        self.vault.user_rewards(who).accrued
+    }
+    /// Sponsor with `usdc` funds a campaign of `days`.
+    fn fund(&self, usdc: i128, days: u64) -> Address {
+        let sponsor = self.user(usdc);
+        self.vault.fund_epoch(&sponsor, &usdc, &(days * DAY));
+        sponsor
+    }
+    /// Invariant 7 (CLAUDE.md) and reserve backing. `holders` must list every
+    /// account that has ever held user shares.
+    fn check_rewards(&self, holders: &[Address]) {
+        let i = self.vault.reward_info();
+        let mut owed = 0;
+        for h in holders {
+            let r = self.vault.user_rewards(h);
+            // vested <= allocated
+            assert!(r.vested >= 0 && r.unvested >= 0 && r.accrued >= 0);
+            assert!(r.vested <= r.vesting);
+            assert_eq!(r.vesting, r.vested + r.unvested);
+            owed += r.accrued + r.vesting;
+        }
+        for x in [self.vault.address.clone(), self.treasury.clone()] {
+            let r = self.vault.user_rewards(&x);
+            assert_eq!((r.accrued, r.vesting), (0, 0), "vault/treasury never earn");
+        }
+        // paid + accrued <= funded
+        assert!(i.released_total + owed <= i.funded_total, "paid + owed > funded");
+        // The vault holds enough reward shares for everything it owes.
+        let undistributed = if i.closed { 0 } else { i.budget - i.distributed };
+        assert!(undistributed >= 0 && i.distributed <= i.budget);
+        assert!(i.reserve_total >= i.reserve + undistributed + owed, "reserve under-backed");
+        // The user supply is what users hold.
+        let held: i128 = holders.iter().map(|h| self.shares().balance(h)).sum();
+        assert_eq!(i.user_supply, held);
     }
     /// Oracle publishes `nav` a minute from now (stamped with the oracle clock).
     fn post_nav(&self, nav: i128) {
@@ -150,7 +197,7 @@ fn setup<'a>() -> T<'a> {
         (
             admin.clone(),
             guardian.clone(),
-            treasury,
+            treasury.clone(),
             usdc.clone(),
             ustry.clone(),
             ef_id.clone(),
@@ -163,6 +210,7 @@ fn setup<'a>() -> T<'a> {
         env,
         admin,
         guardian,
+        treasury,
         usdc,
         ustry,
     }
@@ -1015,4 +1063,382 @@ fn invariants_hold_through_mixed_queue_activity() {
     for u in &users {
         assert!(t.usdc().balance(u) <= 5_000 * ONE + 5 * ONE);
     }
+}
+
+// ---------------------------------------------------------------- rewards
+
+#[test]
+fn performance_fee_only_on_nav_gains_above_high_water_mark() {
+    let t = setup();
+    let u = t.user(100_000 * ONE);
+    let s = t.vault.deposit(&u, &(100_000 * ONE), &0);
+
+    // NAV falls 40 bps: accepted, no fee.
+    t.post_nav(NAV0 - NAV0 * 40 / 10_000);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.shares().balance(&t.treasury), 0);
+    assert_eq!(t.vault.reward_info().reserve, 0);
+
+    // Recovery back to the previous high: still no fee (high-water mark).
+    t.wait_days(10);
+    t.post_nav(NAV0);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    assert_eq!(t.shares().balance(&t.treasury), 0);
+    assert_eq!(t.vault.reward_info().reserve, 0);
+    t.check_invariants();
+
+    // A new high: 10 % of the gain, 5 % treasury + 5 % reward reserve.
+    t.wait_days(10);
+    let before = t.vault.value_of(&s);
+    let ustry = t.vault.accounting().ustry;
+    let nav1 = NAV0 + NAV0 * 30 / 10_000;
+    t.post_nav(nav1);
+    assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
+    let gain = ustry * (nav1 - NAV0) / SCALE;
+    let fee = gain / 10;
+    let treasury_value = t.vault.value_of(&t.shares().balance(&t.treasury));
+    let reserve = t.vault.reward_info().reserve;
+    let reserve_value = t.vault.value_of(&reserve);
+    assert!(treasury_value <= fee / 2 && treasury_value >= fee / 2 - 10);
+    assert!(reserve_value <= fee - fee / 2 && reserve_value >= fee / 2 - 10);
+    // The reserve shares are held by the vault.
+    assert!(t.shares().balance(&t.vault.address) >= reserve);
+    // Holders keep 90 % of the gain.
+    let user_gain = t.vault.value_of(&s) - before;
+    assert!((user_gain - (gain - fee)).abs() <= 100, "user gain {user_gain}");
+    t.check_invariants();
+    t.check_rewards(&[u]);
+}
+
+#[test]
+fn rewards_accrue_over_30_days_and_fully_vest_after_90() {
+    let t = setup();
+    let u = t.user(1_000 * ONE);
+    t.vault.deposit(&u, &(1_000 * ONE), &0);
+    let sponsor = t.fund(1_000 * ONE, 30);
+    let i = t.vault.reward_info();
+    assert!(i.active && i.budget > 0 && i.budget == i.sponsor_shares);
+    assert_eq!(i.sponsor, Some(sponsor.clone()));
+    assert_eq!(t.accrued(&u), 0);
+
+    // u holds every user share, so it earns the whole stream.
+    t.advance_days(15, 0);
+    let half = t.accrued(&u);
+    assert!(half <= i.budget / 2 && half >= i.budget / 2 - 10);
+    t.check_rewards(&[u.clone()]);
+    t.advance_days(15, 0);
+    let full = t.accrued(&u);
+    assert!(full <= i.budget && full >= i.budget - 10);
+    // Nothing accrues after the end.
+    t.advance_days(5, 0);
+    assert_eq!(t.accrued(&u), full);
+    assert!(!t.vault.reward_info().active);
+
+    // Claim: everything goes into a 90-day linear schedule.
+    assert_eq!(t.vault.claim_rewards(&u), full);
+    let r = t.vault.user_rewards(&u);
+    assert_eq!((r.accrued, r.vesting, r.vested), (0, full, 0));
+    assert_eq!(r.vest_end, t.vault.now() + 90 * DAY);
+    t.check_rewards(&[u.clone()]);
+
+    t.advance_days(30, 0);
+    let r = t.vault.user_rewards(&u);
+    assert_eq!(r.vested, full / 3);
+    let bal = t.shares().balance(&u);
+    assert_eq!(t.vault.release(&u), full / 3);
+    assert_eq!(t.shares().balance(&u), bal + full / 3);
+    assert_eq!(t.vault.user_rewards(&u).vested, 0);
+    t.check_rewards(&[u.clone()]);
+
+    t.advance_days(60, 0);
+    let r = t.vault.user_rewards(&u);
+    assert_eq!((r.vested, r.unvested), (full - full / 3, 0));
+    t.vault.release(&u);
+    let r = t.vault.user_rewards(&u);
+    assert_eq!((r.vesting, r.released), (0, full));
+    assert_eq!(t.shares().balance(&u), bal + full);
+    t.check_rewards(&[u.clone()]);
+
+    // Closing returns the (rounding-sized) unspent budget to the sponsor.
+    let back = t.vault.close_epoch();
+    assert!((0..=10).contains(&back));
+    assert_eq!(t.shares().balance(&sponsor), back);
+    t.check_rewards(&[u, sponsor]);
+    t.check_invariants();
+}
+
+#[test]
+fn splitting_a_balance_over_accounts_earns_the_same() {
+    let t = setup();
+    let first = t.user(10_000 * ONE);
+    t.vault.deposit(&first, &(10_000 * ONE), &0);
+
+    // One account with 2x, versus two accounts with 1x each, versus one
+    // account that deposits 2x and immediately splits by transfer.
+    let a = t.user(2_000 * ONE);
+    let b = t.user(1_000 * ONE);
+    let c = t.user(1_000 * ONE);
+    let d = t.user(2_000 * ONE);
+    let e = Address::generate(&t.env);
+    let sa = t.vault.deposit(&a, &(2_000 * ONE), &0);
+    let sb = t.vault.deposit(&b, &(1_000 * ONE), &0);
+    let sc = t.vault.deposit(&c, &(1_000 * ONE), &0);
+    let sd = t.vault.deposit(&d, &(2_000 * ONE), &0);
+    let sponsor = t.fund(1_000 * ONE, 30);
+    t.shares().transfer(&d, &e, &(sd / 2));
+
+    t.advance_days(10, 0);
+    let ra = t.accrued(&a);
+    let rbc = t.accrued(&b) + t.accrued(&c);
+    let rde = t.accrued(&d) + t.accrued(&e);
+    assert!(ra > 0);
+    // Same reward per share (within a few units of rounding per account).
+    let per_share_equal = |r1: i128, s1: i128, r2: i128, s2: i128| {
+        (r1 * s2 - r2 * s1).abs() <= 3 * s1.max(s2)
+    };
+    assert!(per_share_equal(ra, sa, rbc, sb + sc), "split earns differently");
+    assert!(per_share_equal(ra, sa, rde, sd), "split by transfer earns differently");
+    t.check_rewards(&[first, a, b, c, d, e, sponsor]);
+}
+
+#[test]
+fn checkpoints_on_transfer_and_deposit_track_balance_times_time() {
+    let t = setup();
+    let first = t.user(10_000 * ONE);
+    t.vault.deposit(&first, &(10_000 * ONE), &0);
+    // f and h both hold X for 10 days, then 2X for 10 days: f gets the
+    // second X by transfer, h by a second deposit.
+    let f = t.user(1_000 * ONE);
+    let g = t.user(1_000 * ONE);
+    let h = t.user(2_000 * ONE);
+    let x = t.vault.deposit(&f, &(1_000 * ONE), &0);
+    let gx = t.vault.deposit(&g, &(1_000 * ONE), &0);
+    t.vault.deposit(&h, &(1_000 * ONE), &0);
+    let sponsor = t.fund(1_000 * ONE, 30);
+    t.advance_days(10, 0);
+    t.shares().transfer(&g, &f, &gx);
+    t.vault.deposit(&h, &(1_000 * ONE), &0);
+    t.advance_days(10, 0);
+    let (rf, rh) = (t.accrued(&f), t.accrued(&h));
+    assert!(rf > 0 && (rf - rh).abs() <= rf / 100_000, "f {rf} h {rh}");
+    // g gave away all its principal: its unclaimed rewards went to the reserve.
+    assert_eq!(t.accrued(&g), 0);
+    assert!(t.vault.reward_info().reserve > 0);
+    let _ = x;
+    t.check_rewards(&[first, f, g, h, sponsor]);
+}
+
+#[test]
+fn vault_held_and_treasury_shares_earn_no_rewards() {
+    let t = setup();
+    let u = t.user(10_000 * ONE);
+    let w = t.user(10_000 * ONE);
+    t.vault.deposit(&u, &(10_000 * ONE), &0);
+    let sw = t.vault.deposit(&w, &(10_000 * ONE), &0);
+    // A performance fee: treasury shares and reserve shares now exist.
+    t.advance_days(10, 350);
+    assert!(t.shares().balance(&t.treasury) > 0);
+    let fee_reserve = t.vault.reward_info().reserve;
+    assert!(fee_reserve > 0);
+    // w's shares go into the queue escrow (held by the vault).
+    t.vault.request_withdraw(&w, &sw);
+    assert_eq!(t.vault.queue_info().escrowed_shares, sw);
+
+    t.fund(1_000 * ONE, 30);
+    let i = t.vault.reward_info();
+    // Budget = sponsor deposit + accumulated fee shares.
+    assert_eq!(i.budget, i.sponsor_shares + fee_reserve);
+    assert_eq!(i.reserve, 0);
+    assert_eq!(i.user_supply, t.shares().balance(&u));
+
+    t.advance_days(30, 0);
+    // u holds the only user shares: it gets the whole budget, nothing leaks
+    // to reserve, escrow, dead or treasury shares.
+    let ru = t.accrued(&u);
+    assert!(ru <= i.budget && ru >= i.budget - 10, "u {ru} budget {}", i.budget);
+    assert_eq!(t.accrued(&w), 0);
+    assert_eq!(t.accrued(&t.vault.address), 0);
+    assert_eq!(t.accrued(&t.treasury), 0);
+    t.check_rewards(&[u, w]);
+    t.check_invariants();
+}
+
+#[test]
+fn withdrawing_principal_forfeits_the_same_fraction_of_unvested_rewards() {
+    let t = setup();
+    let big = t.user(1_000_000 * ONE);
+    t.vault.deposit(&big, &(1_000_000 * ONE), &0);
+    let u = t.user(10_000 * ONE);
+    t.vault.deposit(&u, &(10_000 * ONE), &0);
+    t.fund(10_000 * ONE, 30);
+    t.advance_days(10, 0);
+    t.vault.claim_rewards(&u);
+    t.advance_days(10, 0);
+
+    let r0 = t.vault.user_rewards(&u);
+    let res0 = t.vault.reward_info().reserve;
+    let bal0 = t.shares().balance(&u);
+    assert!(r0.unvested > 0 && r0.vested > 0 && r0.accrued > 0);
+
+    // 40 % of the principal into the queue -> 40 % of the unvested (and of
+    // the not yet claimed) rewards go back to the reserve, rounded up.
+    let out = bal0 * 40 / 100;
+    t.vault.request_withdraw(&u, &out);
+    let r1 = t.vault.user_rewards(&u);
+    let ceil = |x: i128| (x * out + bal0 - 1) / bal0;
+    let (fu, fa) = (ceil(r0.unvested), ceil(r0.accrued));
+    assert_eq!(r1.unvested, r0.unvested - fu);
+    assert_eq!(r1.accrued, r0.accrued - fa);
+    assert_eq!(r1.vested, r0.vested, "already vested rewards are kept");
+    assert_eq!(t.vault.reward_info().reserve, res0 + fu + fa);
+    assert!(fu * 100 >= r0.unvested * 40 && fu * 100 <= r0.unvested * 40 + 100);
+    t.check_rewards(&[big.clone(), u.clone()]);
+
+    // Instant exit: same rule.
+    let bal1 = t.shares().balance(&u);
+    let out2 = bal1 / 10;
+    t.vault.withdraw_instant(&u, &out2, &0);
+    let r2 = t.vault.user_rewards(&u);
+    assert_eq!(r2.unvested, r1.unvested - (r1.unvested * out2 + bal1 - 1) / bal1);
+    t.check_rewards(&[big.clone(), u.clone()]);
+
+    // The rest of the schedule keeps vesting to the same end.
+    t.advance_days(5, 0);
+    assert!(t.vault.user_rewards(&u).vested > r2.vested);
+
+    // Full exit forfeits everything still locked; vested stays releasable.
+    let r3 = t.vault.user_rewards(&u);
+    t.vault.request_withdraw(&u, &t.shares().balance(&u));
+    let r4 = t.vault.user_rewards(&u);
+    assert_eq!((r4.unvested, r4.accrued), (0, 0));
+    assert_eq!(r4.vested, r3.vested);
+    assert_eq!(t.vault.release(&u), r3.vested);
+    t.check_rewards(&[big, u]);
+    t.check_invariants();
+}
+
+#[test]
+fn one_campaign_at_a_time_and_unspent_budget_returns_to_sponsor() {
+    let t = setup();
+    let sponsor = t.user(5_000 * ONE);
+    assert_eq!(
+        t.vault.try_close_epoch(),
+        Err(Ok(err(VaultError::NoEpoch)))
+    );
+    assert_eq!(
+        t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &60),
+        Err(Ok(err(VaultError::InvalidDuration)))
+    );
+    // The sponsor's auth is required.
+    t.env.mock_auths(&[]);
+    assert!(t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)).is_err());
+    t.env.mock_all_auths();
+
+    assert_eq!(t.vault.fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)), 0);
+    assert_eq!(t.env.auths()[0].0, sponsor);
+    assert_eq!(
+        t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)),
+        Err(Ok(err(VaultError::EpochActive)))
+    );
+    assert_eq!(
+        t.vault.try_close_epoch(),
+        Err(Ok(err(VaultError::EpochNotEnded)))
+    );
+
+    // Nobody holds user shares for the first 10 days: that half is unspent.
+    t.advance_days(10, 0);
+    let u = t.user(1_000 * ONE);
+    t.vault.deposit(&u, &(1_000 * ONE), &0);
+    t.advance_days(10, 0);
+    let i = t.vault.reward_info();
+    assert!(!i.active && !i.closed);
+    let ru = t.accrued(&u);
+    assert!(ru <= i.budget / 2 && ru >= i.budget / 2 - 10);
+
+    let back = t.vault.close_epoch();
+    assert!(back >= i.budget / 2 - 10 && back <= i.budget - ru);
+    assert_eq!(t.shares().balance(&sponsor), back);
+    assert_eq!(t.accrued(&u), ru, "closing does not touch user rewards");
+    assert_eq!(
+        t.vault.try_close_epoch(),
+        Err(Ok(err(VaultError::NoEpoch)))
+    );
+    t.check_rewards(&[u.clone(), sponsor.clone()]);
+
+    // Next campaign; an ended one is closed automatically when re-funding.
+    assert_eq!(t.vault.fund_epoch(&sponsor, &(500 * ONE), &(5 * DAY)), 1);
+    t.advance_days(6, 0);
+    let held = t.shares().balance(&sponsor);
+    assert_eq!(t.vault.fund_epoch(&sponsor, &(500 * ONE), &(5 * DAY)), 2);
+    assert!(t.shares().balance(&sponsor) >= held);
+    t.check_rewards(&[u, sponsor]);
+    t.check_invariants();
+}
+
+#[test]
+fn reward_invariants_hold_through_mixed_activity() {
+    let t = setup();
+    let users: std::vec::Vec<Address> = (0..4).map(|_| t.user(50_000 * ONE)).collect();
+    for u in &users {
+        t.vault.deposit(u, &(20_000 * ONE), &0);
+    }
+    let sponsor = t.fund(2_000 * ONE, 30);
+    let mut all = users.clone();
+    all.push(sponsor.clone());
+    let step = |name: &str| {
+        t.check_rewards(&all);
+        t.check_invariants();
+        let _ = name;
+    };
+
+    t.advance_days(3, 350);
+    step("fee");
+    t.vault.claim_rewards(&users[0]);
+    step("claim");
+    let s1 = t.shares().balance(&users[1]);
+    t.shares().transfer(&users[1], &users[2], &(s1 / 3));
+    step("transfer");
+    t.advance_days(4, 350);
+    t.vault.withdraw_instant(&users[3], &t.shares_worth(50 * ONE), &0);
+    step("instant");
+    let s2 = t.shares().balance(&users[2]);
+    let id = t.vault.request_withdraw(&users[2], &(s2 / 4));
+    step("request");
+    t.advance_days(5, 350);
+    t.vault.process_queue(&5);
+    t.vault.claim(&id);
+    step("queue");
+    t.vault.claim_rewards(&users[0]);
+    t.vault.claim_rewards(&users[2]);
+    t.advance_days(10, 350);
+    t.vault.release(&users[0]);
+    t.vault.deposit(&users[3], &(1_000 * ONE), &0);
+    step("release + deposit");
+    t.shares().burn(&users[1], &(s1 / 10));
+    step("burn");
+    t.advance_days(10, 350);
+    t.vault.close_epoch();
+    step("close");
+
+    // Second campaign: budget includes fees and forfeits from the first.
+    let reserve = t.vault.reward_info().reserve;
+    assert!(reserve > 0);
+    StellarAssetClient::new(&t.env, &t.usdc).mint(&sponsor, &(500 * ONE));
+    t.vault.fund_epoch(&sponsor, &(500 * ONE), &(10 * DAY));
+    let i = t.vault.reward_info();
+    assert_eq!(i.budget, i.sponsor_shares + reserve);
+    step("fund 2");
+    t.advance_days(12, 350);
+    for u in &users {
+        t.vault.claim_rewards(u);
+    }
+    step("claim all");
+    t.advance_days(91, 0);
+    for u in &users {
+        t.vault.release(u);
+    }
+    t.vault.close_epoch();
+    step("release all");
+    let i = t.vault.reward_info();
+    assert!(i.released_total > 0 && i.released_total <= i.funded_total);
 }
