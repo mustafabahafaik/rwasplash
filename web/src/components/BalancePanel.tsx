@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { loadDashboard, type Dashboard } from "@/lib/dashboard";
+import type { Dashboard } from "@/lib/dashboard";
 import { amount, usd } from "@/lib/format";
 
-const REFRESH_MS = 15_000;
-
-type Props = { address: string; refreshKey: number };
+type Props = { data: Dashboard | null; error: string | null };
 
 function Card({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -17,34 +14,7 @@ function Card({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export default function BalancePanel({ address, refreshKey }: Props) {
-  const [data, setData] = useState<{ address: string; d: Dashboard } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const d = await loadDashboard(address);
-        if (alive) {
-          setData({ address, d });
-          setError(null);
-        }
-      } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : String(e));
-      }
-    };
-    load();
-    const t = setInterval(load, REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [address, refreshKey]);
-
-  // Never show the previous wallet's numbers after switching accounts.
-  const d = data?.address === address ? data.d : null;
-
+export default function BalancePanel({ data: d, error }: Props) {
   if (!d) {
     return error ? (
       <p className="text-sm text-red-400">Could not read balances: {error}</p>

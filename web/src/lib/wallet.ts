@@ -71,6 +71,22 @@ function errorMessage(e: unknown): string {
   return String(e);
 }
 
+/** A wallet error that keeps the kit's numeric code (-4 = the user rejected the request). */
+export class WalletError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message);
+    this.name = "WalletError";
+  }
+}
+
+function walletError(e: unknown): WalletError {
+  const code = e && typeof e === "object" && "code" in e ? Number((e as { code: unknown }).code) : undefined;
+  return new WalletError(errorMessage(e), Number.isFinite(code) ? code : undefined);
+}
+
 /** Asks Freighter for access and remembers the address. Returns a warning if Freighter is not on testnet. */
 export async function connectWallet(): Promise<{ address: string; warning?: string }> {
   const { kit, walletId } = await loadKit();
@@ -127,6 +143,6 @@ export async function signTransaction(xdr: string, address: string): Promise<str
     });
     return signedTxXdr;
   } catch (e) {
-    throw new Error(errorMessage(e));
+    throw walletError(e);
   }
 }

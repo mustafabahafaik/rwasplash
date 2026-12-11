@@ -51,6 +51,12 @@ export interface VaultContract {
   nav_info(opts?: Opts): Tx<NavInfo>;
   buffer_info(opts?: Opts): Tx<BufferInfo>;
   user_remaining_today(args: { user: string }, opts?: Opts): Tx<bigint>;
+  /** Shares a deposit of `usdc` would mint (upper bound). */
+  preview_deposit(args: { usdc: bigint }, opts?: Opts): Tx<bigint>;
+  /** USDC paid (after fee) and fee for an instant exit of `shares`. */
+  preview_withdraw_instant(args: { shares: bigint }, opts?: Opts): Tx<{ usdc: bigint; fee: bigint }>;
+  deposit(args: { user: string; usdc_amount: bigint; min_shares: bigint }, opts?: Opts): Tx<bigint>;
+  withdraw_instant(args: { user: string; shares: bigint; min_out: bigint }, opts?: Opts): Tx<bigint>;
 }
 
 export interface EtherfuseContract {
@@ -61,13 +67,12 @@ export interface EtherfuseContract {
 /** Signing options; omit them for read-only clients. */
 export type SignerOptions = Pick<contract.ClientOptions, "publicKey" | "signTransaction">;
 
-function make<T>(contractId: string, signer?: SignerOptions) {
+function make<T>(contractId: string) {
   if (!contractId) throw new Error("Contract id missing: check web/.env.local");
   return contract.Client.from<T>({
     contractId,
     networkPassphrase: config.networkPassphrase,
     rpcUrl: config.rpcUrl,
-    ...signer,
   });
 }
 
@@ -83,16 +88,19 @@ function cached<T>(contractId: string) {
   return p;
 }
 
-export const vaultClient = (signer?: SignerOptions) =>
-  signer ? make<VaultContract>(config.contracts.vault, signer) : cached<VaultContract>(config.contracts.vault);
+/** A signing client reuses the cached spec; only the signer options differ. */
+async function client<T>(contractId: string, signer?: SignerOptions): Promise<contract.Client & T> {
+  const base = await cached<T>(contractId);
+  if (!signer) return base;
+  return new contract.Client(base.spec, { ...base.options, ...signer }) as contract.Client & T;
+}
+
+export const vaultClient = (signer?: SignerOptions) => client<VaultContract>(config.contracts.vault, signer);
 
 export const etherfuseClient = (signer?: SignerOptions) =>
-  signer
-    ? make<EtherfuseContract>(config.contracts.etherfuse, signer)
-    : cached<EtherfuseContract>(config.contracts.etherfuse);
+  client<EtherfuseContract>(config.contracts.etherfuse, signer);
 
-export const usdcClient = (signer?: SignerOptions) =>
-  signer ? make<TokenContract>(config.contracts.usdc, signer) : cached<TokenContract>(config.contracts.usdc);
+export const usdcClient = (signer?: SignerOptions) => client<TokenContract>(config.contracts.usdc, signer);
 
 /** Simulate a view call and return its decoded result. */
 export async function view<T>(tx: Tx<T>): Promise<T> {

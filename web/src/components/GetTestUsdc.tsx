@@ -4,6 +4,8 @@ import { useState } from "react";
 import { config } from "@/lib/config";
 import { getTestUsdc } from "@/lib/faucet";
 import { usd } from "@/lib/format";
+import { friendlyError } from "@/lib/errors";
+import type { SessionTx } from "./RecentTxs";
 
 type Status =
   | { kind: "idle" }
@@ -11,7 +13,9 @@ type Status =
   | { kind: "done"; text: string; hash?: string }
   | { kind: "error"; text: string };
 
-export default function GetTestUsdc({ address, onDone }: { address: string; onDone: () => void }) {
+type Props = { address: string; onDone: (tx?: Omit<SessionTx, "id" | "at">) => void };
+
+export default function GetTestUsdc({ address, onDone }: Props) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const busy = status.kind === "busy";
 
@@ -21,6 +25,8 @@ export default function GetTestUsdc({ address, onDone }: { address: string; onDo
       const r = await getTestUsdc(address, (step) => setStatus({ kind: "busy", step }));
       if (r.kind === "minted") {
         setStatus({ kind: "done", text: `${usd(r.amount)} test USDC sent to your wallet.`, hash: r.hash });
+        onDone({ kind: "Test USDC", amount: `${usd(r.amount)} USDC`, hash: r.hash });
+        return;
       } else {
         setStatus({
           kind: "done",
@@ -29,7 +35,7 @@ export default function GetTestUsdc({ address, onDone }: { address: string; onDo
       }
       onDone();
     } catch (e) {
-      setStatus({ kind: "error", text: e instanceof Error ? e.message : String(e) });
+      setStatus({ kind: "error", text: friendlyError(e) });
     }
   };
 

@@ -4,15 +4,26 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { config } from "@/lib/config";
 import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
+import { useDashboard } from "@/hooks/useDashboard";
 import WalletButton from "./WalletButton";
 import BalancePanel from "./BalancePanel";
 import GetTestUsdc from "./GetTestUsdc";
+import DepositForm from "./DepositForm";
+import WithdrawForm from "./WithdrawForm";
+import RecentTxs, { type SessionTx } from "./RecentTxs";
 
 export default function SavingsApp() {
   // undefined on the server and during hydration, then the remembered address (or null).
   const address = useSyncExternalStore(subscribeAddress, getStoredAddress, () => undefined);
   const [message, setMessage] = useState<{ error?: string; warning?: string }>({});
   const [refreshKey, setRefreshKey] = useState(0);
+  const [txs, setTxs] = useState<SessionTx[]>([]);
+
+  // After any transaction: remember it (last 5) and refresh balances now.
+  const recordTx = (tx?: Omit<SessionTx, "id" | "at">) => {
+    if (tx) setTxs((prev) => [{ ...tx, id: Date.now() + Math.random(), at: new Date() }, ...prev].slice(0, 5));
+    setRefreshKey((k) => k + 1);
+  };
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-8 px-6 py-10">
@@ -36,10 +47,7 @@ export default function SavingsApp() {
           </p>
         </section>
       ) : (
-        <>
-          <GetTestUsdc address={address} onDone={() => setRefreshKey((k) => k + 1)} />
-          <BalancePanel address={address} refreshKey={refreshKey} />
-        </>
+        <Connected address={address} refreshKey={refreshKey} txs={txs} onTx={recordTx} />
       )}
 
       <footer className="mt-auto text-xs text-neutral-500">
@@ -47,5 +55,27 @@ export default function SavingsApp() {
         interest. Not available to US persons.
       </footer>
     </main>
+  );
+}
+
+type ConnectedProps = {
+  address: string;
+  refreshKey: number;
+  txs: SessionTx[];
+  onTx: (tx?: Omit<SessionTx, "id" | "at">) => void;
+};
+
+function Connected({ address, refreshKey, txs, onTx }: ConnectedProps) {
+  const { data, error } = useDashboard(address, refreshKey);
+  return (
+    <>
+      <GetTestUsdc address={address} onDone={onTx} />
+      <BalancePanel data={data} error={error} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DepositForm address={address} data={data} onDone={onTx} />
+        <WithdrawForm address={address} data={data} onDone={onTx} />
+      </div>
+      <RecentTxs txs={txs} />
+    </>
   );
 }

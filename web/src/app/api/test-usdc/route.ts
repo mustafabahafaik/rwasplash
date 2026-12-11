@@ -57,12 +57,14 @@ export async function POST(request: Request) {
         await server.fundAddress(address, config.friendbotUrl);
         funded = true;
       } catch (e) {
-        return json({ status: "error", error: `Friendbot could not fund the account: ${String(e)}` }, 502);
+        console.error("friendbot:", e);
+        return json({ status: "error", error: "Friendbot could not fund your account. Try again in a minute." }, 502);
       }
     }
     trusted = await trustlineBalance(server, address, asset);
   } catch (e) {
-    return json({ status: "error", error: `Testnet RPC error: ${e instanceof Error ? e.message : String(e)}` }, 502);
+    console.error("rpc:", e);
+    return json({ status: "error", error: "Could not reach Stellar testnet. Try again in a minute." }, 502);
   }
 
   // 2. The account must trust our USDC before it can receive it.
@@ -88,6 +90,7 @@ export async function POST(request: Request) {
     return json({ status: "minted", amount: Number(MINT_AMOUNT) / SCALE, hash, funded });
   } catch (e) {
     lastMint.delete(address);
-    return json({ status: "error", error: `Mint failed: ${e instanceof Error ? e.message : String(e)}` }, 502);
+    console.error("mint:", e);
+    return json({ status: "error", error: "Minting test USDC failed. Try again in a minute." }, 502);
   }
 }

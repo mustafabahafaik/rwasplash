@@ -28,6 +28,8 @@ export type Dashboard = {
   /** Per-user daily cap. */
   userCap: number;
   updatedAt: Date;
+  /** Exact on-chain integers for the forms (7 decimals, shares 10). */
+  raw: { usdc: bigint; shares: bigint; sharesValue: bigint; userRemainingToday: bigint };
 };
 
 let usdcAssetPromise: Promise<Asset> | null = null;
@@ -73,5 +75,6 @@ export async function loadDashboard(address: string): Promise<Dashboard> {
     userRemainingToday: fromUnits(userLeft, DECIMALS),
     userCap: fromUnits(buffer.user_cap, DECIMALS),
     updatedAt: new Date(),
+    raw: { usdc: usdc ?? BigInt(0), shares, sharesValue: value, userRemainingToday: userLeft },
   };
 }

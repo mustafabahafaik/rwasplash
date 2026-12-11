@@ -2,6 +2,7 @@
 // has no USDC trustline yet, has Freighter sign a changeTrust first.
 import { Asset, BASE_FEE, Operation, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { FriendlyError } from "./errors";
 import { signTransaction } from "./wallet";
 
 type FaucetReply =
@@ -23,7 +24,7 @@ async function callFaucet(address: string): Promise<FaucetReply> {
   try {
     return (await res.json()) as FaucetReply;
   } catch {
-    return { status: "error", error: `Faucet returned HTTP ${res.status}` };
+    return { status: "error", error: "The test USDC faucet is not responding. Try again in a minute." };
   }
 }
 
@@ -38,11 +39,13 @@ async function addTrustline(address: string, code: string, issuer: string) {
   const signed = await signTransaction(tx.toXDR(), address);
   const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed, config.networkPassphrase));
   if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
-    throw new Error(`Trustline transaction was not accepted (${sent.status})`);
+    console.error("changeTrust send:", sent);
+    throw new FriendlyError("The network did not accept the trustline transaction. Try again.");
   }
   const final = await server.pollTransaction(sent.hash, { attempts: 30 });
   if (final.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(`Trustline transaction ${final.status.toLowerCase()}`);
+    console.error("changeTrust result:", final);
+    throw new FriendlyError("The trustline transaction did not go through. Try again.");
   }
 }
 
@@ -65,8 +68,8 @@ export async function getTestUsdc(address: string, onStep: (step: string) => voi
     case "limited":
       return { kind: "limited", nextAt: new Date(reply.nextAt) };
     case "need_trustline":
-      throw new Error("The USDC trustline is still missing. Try again in a few seconds.");
+      throw new FriendlyError("The USDC trustline is still missing. Try again in a few seconds.");
     default:
-      throw new Error(reply.error);
+      throw new FriendlyError(reply.error);
   }
 }
