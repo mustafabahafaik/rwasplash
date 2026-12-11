@@ -1,5 +1,5 @@
 #![no_std]
-//! Savings vault: users deposit USDC and hold sSAVE shares backed by a USDC
+//! Savings vault: users deposit USDC and hold spUSD shares backed by a USDC
 //! buffer plus tokenized T-bills (USTRY) valued at a bounded NAV.
 //!
 //! Design rules (see CLAUDE.md "Vault spec"):
@@ -118,8 +118,8 @@ impl SavingsVault {
         Base::set_metadata(
             &e,
             7,
-            String::from_str(&e, "Savings Share"),
-            String::from_str(&e, "sSAVE"),
+            String::from_str(&e, "RWASplash Savings Share"),
+            String::from_str(&e, "spUSD"),
         );
         storage::set_roles(
             &e,
@@ -305,7 +305,7 @@ impl SavingsVault {
 
     // ------------------------------------------------------------ user actions
 
-    /// Deposit USDC, receive sSAVE. Shares are priced on the value the deposit
+    /// Deposit USDC, receive spUSD. Shares are priced on the value the deposit
     /// actually added after the buffer is rebalanced, so the depositor (not the
     /// other holders) bears any rounding dust.
     pub fn deposit(e: Env, user: Address, usdc_amount: i128, min_shares: i128) -> i128 {

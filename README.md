@@ -1,8 +1,8 @@
-# PROJECT_NAME: turning idle tokenized T-bills on Stellar into user growth
+# RWASplash: sponsor-funded savings campaigns for tokenized US Treasuries on Stellar
 
 > Build Your Bridge hackathon (Rise In × Stellar Chile × Stellar Türkiye) · DeFi & Savings track · **testnet prototype, not audited**
 
-About $11M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and essentially none of it is used in Stellar DeFi (DefiLlama snapshot, 2026-12-05). PROJECT_NAME is a savings vault plus a distribution layer: users deposit USDC with a passkey (no XLM, no seed phrase), earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
+About $11M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and essentially none of it is used in Stellar DeFi (DefiLlama snapshot, 2026-12-05). RWASplash is a savings vault plus a distribution layer: users deposit USDC with a passkey (no XLM, no seed phrase), earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
 
 ## Status
 

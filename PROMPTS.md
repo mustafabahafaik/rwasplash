@@ -17,7 +17,7 @@ CLAUDE.md'yi oku. Sonra:
 1) scripts\deploy-testnet.ps1'i calistirarak mock kontratlari testnet'e kur. Hata cikarsa sebebini bul, duzelt, tekrar calistir.
 2) web\.env.local'in doldugunu kontrol et; web klasorunde npm run dev ile http://localhost:3000'de NAV'in ($1.0700) gorundugunu dogrula.
 3) Repoda git yoksa git init yap, .gitignore'un web\.env.local ve .stellar'i disarida biraktigindan emin ol, ilk commit'i at.
-4) GitHub'da mustafabahafaik hesabinda public "rwa-savings" reposu olustur ve push et (gh CLI varsa onunla; yoksa bana adim adim ne yapmam gerektigini yaz).
+4) GitHub'da mustafabahafaik hesabinda public "rwasplash" reposu olustur ve push et (gh CLI varsa onunla; yoksa bana adim adim ne yapmam gerektigini yaz).
 Sonunda kisaca ne yaptigini ve kontrat adreslerini yaz.
 ```
 

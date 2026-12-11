@@ -1,3 +1,7 @@
+# RWASplash
+
+Sponsor-funded savings campaigns for tokenized US Treasuries on Stellar.
+
 # CLAUDE.md: project brief for Claude Code
 
 Hackathon: **Build Your Bridge** (Rise In x Stellar Chile x Stellar Turkiye), DeFi & Savings track.
@@ -72,7 +76,7 @@ One clock for NAV staleness, rate limits, rewards and vesting.
 ### Functions
 **Must**
 - `__constructor(admin, guardian, treasury, usdc, ustry, oracle /*mock_etherfuse*/)`
-- SEP-41 share token ("Savings Share", symbol "sSAVE", 7 decimals). Prefer OpenZeppelin stellar-contracts
+- SEP-41 share token ("RWASplash Savings Share", symbol "spUSD", 7 decimals). Prefer OpenZeppelin stellar-contracts
   (fungible, access control, pausable). Spend max 30-60 min checking whether the OZ vault extension lets us
   override `total_assets`; if not, use OZ fungible + our own copy of the OZ formula
   `shares = assets * (supply + 10^offset) / (total_assets + 1)`.

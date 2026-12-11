@@ -3,7 +3,7 @@
 
 use soroban_sdk::contracttype;
 
-/// 1.0 with 7 decimals: NAV scale and token unit (USDC, USTRY, sSAVE).
+/// 1.0 with 7 decimals: NAV scale and token unit (USDC, USTRY, spUSD).
 pub const SCALE: i128 = 10_000_000;
 pub const BPS: i128 = 10_000;
 pub const DAY: u64 = 86_400;

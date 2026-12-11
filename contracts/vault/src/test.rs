@@ -148,8 +148,11 @@ fn setup<'a>() -> T<'a> {
 #[test]
 fn constructor_sets_token_metadata_and_nav() {
     let t = setup();
-    assert_eq!(t.shares().name(), String::from_str(&t.env, "Savings Share"));
-    assert_eq!(t.shares().symbol(), String::from_str(&t.env, "sSAVE"));
+    assert_eq!(
+        t.shares().name(),
+        String::from_str(&t.env, "RWASplash Savings Share")
+    );
+    assert_eq!(t.shares().symbol(), String::from_str(&t.env, "spUSD"));
     assert_eq!(t.shares().decimals(), 7);
     let n = t.vault.nav_info();
     assert_eq!(n.nav, NAV0);
