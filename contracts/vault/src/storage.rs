@@ -151,6 +151,8 @@ pub fn bump_instance(e: &Env) {
 }
 
 fn get<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(e: &Env, k: Key) -> T {
+    // Cannot fail: only called for Roles, Tokens, AcceptedNav, VaultMode and Book,
+    // which the constructor writes, and instance storage lives as long as the contract.
     e.storage().instance().get(&k).unwrap()
 }
 

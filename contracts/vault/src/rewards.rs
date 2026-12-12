@@ -355,7 +355,11 @@ pub fn claim(e: &Env, who: &Address) -> (i128, i128, u64) {
         u.accrued = 0;
     }
     set_user(e, who, &u);
-    (added, math::sub(e, u.vest_total, u.vest_released), u.vest_end)
+    (
+        added,
+        math::sub(e, u.vest_total, u.vest_released),
+        u.vest_end,
+    )
 }
 
 pub fn release(e: &Env, who: &Address) -> i128 {
@@ -412,6 +416,7 @@ pub fn close(e: &Env) -> EpochClosed {
         panic_with_error!(e, VaultError::EpochNotEnded);
     }
     sync(e);
+    // Cannot fail: the epoch was read just above and sync() never removes it.
     ep = epoch(e).unwrap();
     let unspent = math::sub(e, ep.budget, ep.distributed).max(0);
     let returned = if ep.budget > 0 {
@@ -500,7 +505,11 @@ pub fn info(e: &Env) -> RewardInfo {
     let now = crate::now(e);
     let (st, ep) = advanced(e, now);
     let vault_bal = Base::balance(e, &e.current_contract_address());
-    let dead = if total_supply(e) > 0 { CONFIG.dead_shares } else { 0 };
+    let dead = if total_supply(e) > 0 {
+        CONFIG.dead_shares
+    } else {
+        0
+    };
     let reserve_total = (vault_bal - storage::queue(e).escrowed - dead).max(0);
     let mut r = RewardInfo {
         active: false,

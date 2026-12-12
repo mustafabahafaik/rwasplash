@@ -220,10 +220,12 @@ fn bump(env: &Env) {
 }
 
 fn get_addr(env: &Env, key: DataKey) -> Address {
+    // Cannot fail: Admin, NavUpdater, Usdc and Ustry are written by the constructor.
     env.storage().instance().get(&key).unwrap()
 }
 
 fn read_nav(env: &Env) -> NavData {
+    // Cannot fail: the constructor writes the first NAV.
     env.storage().instance().get(&DataKey::Nav).unwrap()
 }
 

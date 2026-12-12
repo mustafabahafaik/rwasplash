@@ -39,8 +39,7 @@ pub use errors::VaultError;
 pub use oracle::NavData;
 pub use rewards::{Epoch, RewardInfo, UserRewards};
 pub use storage::{
-    Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, UsageStats,
-    WithdrawRequest,
+    Book, Mode, NavRejectReason, QueueState, RequestStatus, SyncResult, UsageStats, WithdrawRequest,
 };
 
 use events::{
@@ -56,8 +55,9 @@ use soroban_sdk::{
 use stellar_tokens::fungible::{
     burnable::{emit_burn, FungibleBurnable},
     combinations::Compose,
+    emit_transfer,
     total_supply::{decrease_total_supply, total_supply, FungibleTotalSupply, TotalSupply},
-    emit_transfer, Base, FungibleToken,
+    Base, FungibleToken,
 };
 use storage::{DayUsage, Roles, Tokens};
 
@@ -750,7 +750,7 @@ impl SavingsVault {
         if usdc_amount < CONFIG.min_deposit {
             panic_with_error!(&e, VaultError::BelowMinDeposit);
         }
-        if duration_secs < CONFIG.min_epoch_secs || duration_secs > CONFIG.max_epoch_secs {
+        if !(CONFIG.min_epoch_secs..=CONFIG.max_epoch_secs).contains(&duration_secs) {
             panic_with_error!(&e, VaultError::InvalidDuration);
         }
         if let Some(prev) = rewards::epoch(&e) {

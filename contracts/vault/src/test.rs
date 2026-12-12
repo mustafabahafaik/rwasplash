@@ -119,11 +119,21 @@ impl<'a> T<'a> {
             assert_eq!((r.accrued, r.vesting), (0, 0), "vault/treasury never earn");
         }
         // paid + accrued <= funded
-        assert!(i.released_total + owed <= i.funded_total, "paid + owed > funded");
+        assert!(
+            i.released_total + owed <= i.funded_total,
+            "paid + owed > funded"
+        );
         // The vault holds enough reward shares for everything it owes.
-        let undistributed = if i.closed { 0 } else { i.budget - i.distributed };
+        let undistributed = if i.closed {
+            0
+        } else {
+            i.budget - i.distributed
+        };
         assert!(undistributed >= 0 && i.distributed <= i.budget);
-        assert!(i.reserve_total >= i.reserve + undistributed + owed, "reserve under-backed");
+        assert!(
+            i.reserve_total >= i.reserve + undistributed + owed,
+            "reserve under-backed"
+        );
         // The user supply is what users hold.
         let held: i128 = holders.iter().map(|h| self.shares().balance(h)).sum();
         assert_eq!(i.user_supply, held);
@@ -799,7 +809,10 @@ fn request_escrows_shares_and_is_price_neutral() {
     assert_eq!(r.status, RequestStatus::Pending);
     assert_eq!(r.value_at_request, value);
     let q = t.vault.queue_info();
-    assert_eq!((q.pending_count, q.pending_usdc, q.escrowed_shares), (1, value, sa / 2));
+    assert_eq!(
+        (q.pending_count, q.pending_usdc, q.escrowed_shares),
+        (1, value, sa / 2)
+    );
     assert_price_not_lower(before, t.price());
     t.check_invariants();
 }
@@ -824,7 +837,10 @@ fn queue_is_fifo_and_never_skips() {
     t.post_nav(NAV0 + 2);
     assert_eq!(t.vault.process_queue(&10), 0);
     assert_eq!(t.vault.queue_info().head, 0);
-    assert_eq!(t.vault.withdraw_request(&id1).status, RequestStatus::Pending);
+    assert_eq!(
+        t.vault.withdraw_request(&id1).status,
+        RequestStatus::Pending
+    );
     t.check_invariants();
 
     // Once the NAV is accepted, USTRY is redeemed and both settle in order.
@@ -870,14 +886,24 @@ fn each_request_is_claimed_once_by_its_owner() {
 
     let usdc_before = t.usdc().balance(&a);
     assert_eq!(t.vault.claim(&id), r.payout);
-    assert_eq!(t.env.auths()[0].0, a, "claim must be authorized by the owner");
+    assert_eq!(
+        t.env.auths()[0].0,
+        a,
+        "claim must be authorized by the owner"
+    );
     assert_eq!(t.usdc().balance(&a), usdc_before + r.payout);
     assert_eq!(t.vault.withdraw_request(&id).status, RequestStatus::Claimed);
     assert_eq!(t.vault.queue_info().reserved_usdc, 0);
     assert_eq!(t.vault.user_requests(&a).len(), 0);
 
-    assert_eq!(t.vault.try_claim(&id), Err(Ok(err(VaultError::AlreadyClaimed))));
-    assert_eq!(t.vault.try_claim(&99), Err(Ok(err(VaultError::RequestNotFound))));
+    assert_eq!(
+        t.vault.try_claim(&id),
+        Err(Ok(err(VaultError::AlreadyClaimed)))
+    );
+    assert_eq!(
+        t.vault.try_claim(&99),
+        Err(Ok(err(VaultError::RequestNotFound)))
+    );
     assert_eq!(t.usdc().balance(&a), usdc_before + r.payout);
     t.check_invariants();
 }
@@ -897,7 +923,10 @@ fn payout_is_lower_value_when_nav_falls() {
 
     assert_eq!(t.vault.process_queue(&10), 1);
     let r = t.vault.withdraw_request(&id);
-    assert!(r.payout < at_request, "NAV fell: the lower settlement value is paid");
+    assert!(
+        r.payout < at_request,
+        "NAV fell: the lower settlement value is paid"
+    );
     assert!(r.payout > at_request * 9_950 / 10_000);
     assert_eq!(t.vault.claim(&id), r.payout);
     t.check_invariants();
@@ -920,7 +949,10 @@ fn payout_is_capped_at_request_value_when_nav_rises() {
     let r = t.vault.withdraw_request(&id);
     // NAV rose: the request-time value is paid, minus at most 1 stroop of
     // rounding from the USTRY redemption this request needed (vault-favoring).
-    assert!(r.payout <= at_request && r.payout >= at_request - 1, "request-time value is paid");
+    assert!(
+        r.payout <= at_request && r.payout >= at_request - 1,
+        "request-time value is paid"
+    );
     // The pending request's share of the gain went to the remaining holders.
     assert!(t.vault.value_of(&sb) > b_before);
     assert_eq!(t.vault.claim(&id), r.payout);
@@ -948,12 +980,19 @@ fn queue_runs_while_paused_and_only_guardian_pauses() {
     t.env.mock_all_auths();
 
     t.vault.pause();
-    assert_eq!(t.env.auths()[0].0, t.guardian, "pause must be authorized by the guardian");
+    assert_eq!(
+        t.env.auths()[0].0,
+        t.guardian,
+        "pause must be authorized by the guardian"
+    );
     assert!(t.vault.paused());
     assert!(t.vault.queue_info().paused);
 
     // Deposits and instant exits stop...
-    assert_eq!(t.vault.try_deposit(&a, &(10 * ONE), &0), Err(Ok(err(VaultError::Paused))));
+    assert_eq!(
+        t.vault.try_deposit(&a, &(10 * ONE), &0),
+        Err(Ok(err(VaultError::Paused)))
+    );
     assert_eq!(
         t.vault.try_withdraw_instant(&a, &t.shares_worth(ONE), &0),
         Err(Ok(err(VaultError::Paused)))
@@ -982,7 +1021,10 @@ fn fourth_open_request_and_tiny_request_are_rejected() {
         t.vault.try_request_withdraw(&a, &t.shares_worth(ONE / 2)),
         Err(Ok(err(VaultError::BelowMinWithdraw)))
     );
-    assert_eq!(t.vault.try_request_withdraw(&a, &0), Err(Ok(err(VaultError::InvalidAmount))));
+    assert_eq!(
+        t.vault.try_request_withdraw(&a, &0),
+        Err(Ok(err(VaultError::InvalidAmount)))
+    );
 
     let id0 = t.vault.request_withdraw(&a, &ten);
     t.vault.request_withdraw(&a, &ten);
@@ -1024,7 +1066,8 @@ fn invariants_hold_through_mixed_queue_activity() {
     }
 
     // Instant exit and a deposit while requests are pending.
-    t.vault.withdraw_instant(&users[0], &t.shares_worth(5 * ONE), &0);
+    t.vault
+        .withdraw_instant(&users[0], &t.shares_worth(5 * ONE), &0);
     t.check_invariants();
     t.vault.deposit(&users[1], &(100 * ONE), &0);
     t.check_invariants();
@@ -1048,7 +1091,10 @@ fn invariants_hold_through_mixed_queue_activity() {
         t.check_invariants();
     }
     let q = t.vault.queue_info();
-    assert_eq!((q.pending_usdc, q.reserved_usdc, q.escrowed_shares), (0, 0, 0));
+    assert_eq!(
+        (q.pending_usdc, q.reserved_usdc, q.escrowed_shares),
+        (0, 0, 0)
+    );
 
     // Everyone exits through the queue: nobody gets more than they put in.
     for u in &users {
@@ -1105,7 +1151,10 @@ fn performance_fee_only_on_nav_gains_above_high_water_mark() {
     assert!(t.shares().balance(&t.vault.address) >= reserve);
     // Holders keep 90 % of the gain.
     let user_gain = t.vault.value_of(&s) - before;
-    assert!((user_gain - (gain - fee)).abs() <= 100, "user gain {user_gain}");
+    assert!(
+        (user_gain - (gain - fee)).abs() <= 100,
+        "user gain {user_gain}"
+    );
     t.check_invariants();
     t.check_rewards(&[u]);
 }
@@ -1125,7 +1174,7 @@ fn rewards_accrue_over_30_days_and_fully_vest_after_90() {
     t.advance_days(15, 0);
     let half = t.accrued(&u);
     assert!(half <= i.budget / 2 && half >= i.budget / 2 - 10);
-    t.check_rewards(&[u.clone()]);
+    t.check_rewards(core::slice::from_ref(&u));
     t.advance_days(15, 0);
     let full = t.accrued(&u);
     assert!(full <= i.budget && full >= i.budget - 10);
@@ -1139,7 +1188,7 @@ fn rewards_accrue_over_30_days_and_fully_vest_after_90() {
     let r = t.vault.user_rewards(&u);
     assert_eq!((r.accrued, r.vesting, r.vested), (0, full, 0));
     assert_eq!(r.vest_end, t.vault.now() + 90 * DAY);
-    t.check_rewards(&[u.clone()]);
+    t.check_rewards(core::slice::from_ref(&u));
 
     t.advance_days(30, 0);
     let r = t.vault.user_rewards(&u);
@@ -1148,7 +1197,7 @@ fn rewards_accrue_over_30_days_and_fully_vest_after_90() {
     assert_eq!(t.vault.release(&u), full / 3);
     assert_eq!(t.shares().balance(&u), bal + full / 3);
     assert_eq!(t.vault.user_rewards(&u).vested, 0);
-    t.check_rewards(&[u.clone()]);
+    t.check_rewards(core::slice::from_ref(&u));
 
     t.advance_days(60, 0);
     let r = t.vault.user_rewards(&u);
@@ -1157,7 +1206,7 @@ fn rewards_accrue_over_30_days_and_fully_vest_after_90() {
     let r = t.vault.user_rewards(&u);
     assert_eq!((r.vesting, r.released), (0, full));
     assert_eq!(t.shares().balance(&u), bal + full);
-    t.check_rewards(&[u.clone()]);
+    t.check_rewards(core::slice::from_ref(&u));
 
     // Closing returns the (rounding-sized) unspent budget to the sponsor.
     let back = t.vault.close_epoch();
@@ -1193,11 +1242,16 @@ fn splitting_a_balance_over_accounts_earns_the_same() {
     let rde = t.accrued(&d) + t.accrued(&e);
     assert!(ra > 0);
     // Same reward per share (within a few units of rounding per account).
-    let per_share_equal = |r1: i128, s1: i128, r2: i128, s2: i128| {
-        (r1 * s2 - r2 * s1).abs() <= 3 * s1.max(s2)
-    };
-    assert!(per_share_equal(ra, sa, rbc, sb + sc), "split earns differently");
-    assert!(per_share_equal(ra, sa, rde, sd), "split by transfer earns differently");
+    let per_share_equal =
+        |r1: i128, s1: i128, r2: i128, s2: i128| (r1 * s2 - r2 * s1).abs() <= 3 * s1.max(s2);
+    assert!(
+        per_share_equal(ra, sa, rbc, sb + sc),
+        "split earns differently"
+    );
+    assert!(
+        per_share_equal(ra, sa, rde, sd),
+        "split by transfer earns differently"
+    );
     t.check_rewards(&[first, a, b, c, d, e, sponsor]);
 }
 
@@ -1255,7 +1309,11 @@ fn vault_held_and_treasury_shares_earn_no_rewards() {
     // u holds the only user shares: it gets the whole budget, nothing leaks
     // to reserve, escrow, dead or treasury shares.
     let ru = t.accrued(&u);
-    assert!(ru <= i.budget && ru >= i.budget - 10, "u {ru} budget {}", i.budget);
+    assert!(
+        ru <= i.budget && ru >= i.budget - 10,
+        "u {ru} budget {}",
+        i.budget
+    );
     assert_eq!(t.accrued(&w), 0);
     assert_eq!(t.accrued(&t.vault.address), 0);
     assert_eq!(t.accrued(&t.treasury), 0);
@@ -1299,7 +1357,10 @@ fn withdrawing_principal_forfeits_the_same_fraction_of_unvested_rewards() {
     let out2 = bal1 / 10;
     t.vault.withdraw_instant(&u, &out2, &0);
     let r2 = t.vault.user_rewards(&u);
-    assert_eq!(r2.unvested, r1.unvested - (r1.unvested * out2 + bal1 - 1) / bal1);
+    assert_eq!(
+        r2.unvested,
+        r1.unvested - (r1.unvested * out2 + bal1 - 1) / bal1
+    );
     t.check_rewards(&[big.clone(), u.clone()]);
 
     // The rest of the schedule keeps vesting to the same end.
@@ -1321,23 +1382,24 @@ fn withdrawing_principal_forfeits_the_same_fraction_of_unvested_rewards() {
 fn one_campaign_at_a_time_and_unspent_budget_returns_to_sponsor() {
     let t = setup();
     let sponsor = t.user(5_000 * ONE);
-    assert_eq!(
-        t.vault.try_close_epoch(),
-        Err(Ok(err(VaultError::NoEpoch)))
-    );
+    assert_eq!(t.vault.try_close_epoch(), Err(Ok(err(VaultError::NoEpoch))));
     assert_eq!(
         t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &60),
         Err(Ok(err(VaultError::InvalidDuration)))
     );
     // The sponsor's auth is required.
     t.env.mock_auths(&[]);
-    assert!(t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)).is_err());
+    assert!(t
+        .vault
+        .try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY))
+        .is_err());
     t.env.mock_all_auths();
 
     assert_eq!(t.vault.fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)), 0);
     assert_eq!(t.env.auths()[0].0, sponsor);
     assert_eq!(
-        t.vault.try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)),
+        t.vault
+            .try_fund_epoch(&sponsor, &(1_000 * ONE), &(20 * DAY)),
         Err(Ok(err(VaultError::EpochActive)))
     );
     assert_eq!(
@@ -1359,10 +1421,7 @@ fn one_campaign_at_a_time_and_unspent_budget_returns_to_sponsor() {
     assert!(back >= i.budget / 2 - 10 && back <= i.budget - ru);
     assert_eq!(t.shares().balance(&sponsor), back);
     assert_eq!(t.accrued(&u), ru, "closing does not touch user rewards");
-    assert_eq!(
-        t.vault.try_close_epoch(),
-        Err(Ok(err(VaultError::NoEpoch)))
-    );
+    assert_eq!(t.vault.try_close_epoch(), Err(Ok(err(VaultError::NoEpoch))));
     t.check_rewards(&[u.clone(), sponsor.clone()]);
 
     // Next campaign; an ended one is closed automatically when re-funding.
@@ -1399,7 +1458,8 @@ fn reward_invariants_hold_through_mixed_activity() {
     t.shares().transfer(&users[1], &users[2], &(s1 / 3));
     step("transfer");
     t.advance_days(4, 350);
-    t.vault.withdraw_instant(&users[3], &t.shares_worth(50 * ONE), &0);
+    t.vault
+        .withdraw_instant(&users[3], &t.shares_worth(50 * ONE), &0);
     step("instant");
     let s2 = t.shares().balance(&users[2]);
     let id = t.vault.request_withdraw(&users[2], &(s2 / 4));
@@ -1620,7 +1680,9 @@ fn buy_daily_cap_is_separate_from_the_instant_exit_cap() {
     let buyer = t.user(10_000 * ONE);
 
     // An instant exit does not touch the buy counter.
-    let exit = t.vault.withdraw_instant(&whale, &t.shares_worth(300 * ONE), &0);
+    let exit = t
+        .vault
+        .withdraw_instant(&whale, &t.shares_worth(300 * ONE), &0);
     let exit_used = t.vault.buffer_info().used_today;
     assert_eq!(exit_used, exit);
     assert_eq!(t.vault.buy_info().used_today, 0);
@@ -1646,7 +1708,8 @@ fn buy_daily_cap_is_separate_from_the_instant_exit_cap() {
     t.check_invariants();
 
     // Instant exits still have their own room today.
-    t.vault.withdraw_instant(&whale, &t.shares_worth(100 * ONE), &0);
+    t.vault
+        .withdraw_instant(&whale, &t.shares_worth(100 * ONE), &0);
     assert!(t.vault.buffer_info().used_today > exit_used);
     assert_eq!(t.vault.buy_info().used_today, 1_000 * ONE + rest);
 
@@ -1715,4 +1778,301 @@ fn buy_ustry_needs_the_buyers_authorization() {
         },
     }]);
     assert!(t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0).is_err());
+}
+
+// ---------------------------------------------------------------- randomized invariants
+
+/// xorshift64* PRNG: deterministic per seed, no extra dependency.
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    /// Uniform in lo..=hi.
+    fn range(&mut self, lo: i128, hi: i128) -> i128 {
+        lo + (self.next() % (hi - lo + 1) as u64) as i128
+    }
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[(self.next() % items.len() as u64) as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    Deposit,
+    WithdrawInstant,
+    RequestWithdraw,
+    ProcessQueue,
+    Claim,
+    ClaimRewards,
+    Release,
+    BuyUstry,
+    AdvanceDays,
+    SoftDrop,
+    FundEpoch,
+    TogglePause,
+}
+
+/// Weighted: user actions are common, NAV drops and pauses are rare.
+const ACTS: [Act; 21] = [
+    Act::Deposit,
+    Act::Deposit,
+    Act::Deposit,
+    Act::WithdrawInstant,
+    Act::WithdrawInstant,
+    Act::RequestWithdraw,
+    Act::RequestWithdraw,
+    Act::ProcessQueue,
+    Act::ProcessQueue,
+    Act::Claim,
+    Act::Claim,
+    Act::ClaimRewards,
+    Act::ClaimRewards,
+    Act::Release,
+    Act::BuyUstry,
+    Act::BuyUstry,
+    Act::AdvanceDays,
+    Act::AdvanceDays,
+    Act::SoftDrop,
+    Act::FundEpoch,
+    Act::TogglePause,
+];
+
+const SEEDS: u64 = 20;
+const STEPS: usize = 60;
+
+/// Oracle NAV moves `days` forward at `apr_bps`; the vault syncs (any outcome).
+fn move_clock(t: &T, days: u32, apr_bps: u32) {
+    #[cfg(feature = "demo")]
+    t.ef.demo_advance(&days, &apr_bps);
+    #[cfg(not(feature = "demo"))]
+    {
+        let ts = t.env.ledger().timestamp() + days as u64 * DAY;
+        t.env.ledger().set_timestamp(ts);
+        let n = t.ef.nav().nav;
+        t.ef.set_nav(
+            &(n + n * apr_bps as i128 * days as i128 / (10_000 * 365)),
+            &ts,
+        );
+    }
+    let _ = t.vault.sync_nav();
+}
+
+/// One seed: 4 savers, an outside buyer and sponsors take `STEPS` random
+/// actions. Expected refusals (caps, stale NAV, ExitOnly, Paused, nothing to
+/// claim ...) are tried with `try_` and skipped; every step is followed by
+/// the invariant checks. `at` records the step for the failure message.
+/// `ok[act]` counts the actions that went through (not refused).
+fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]) {
+    let t = setup();
+    t.env.cost_estimate().budget().reset_unlimited();
+    let mut rng = Rng::new(seed);
+    let users: std::vec::Vec<Address> = (0..4).map(|_| t.user(1_000_000 * ONE)).collect();
+    let buyer = t.user(1_000_000 * ONE);
+    let mut holders = users.clone();
+    let mut open: std::vec::Vec<u64> = std::vec::Vec::new();
+    let mut claimed: std::vec::Vec<u64> = std::vec::Vec::new();
+
+    // Start with liquidity so exits, the queue and buy_ustry have something to work on.
+    for u in &users {
+        t.vault.deposit(u, &(rng.range(1_000, 20_000) * ONE), &0);
+    }
+    t.check_invariants();
+
+    for step in 0..STEPS {
+        let act = rng.pick(&ACTS);
+        at.set((step, act));
+        let u = users[rng.range(0, 3) as usize].clone();
+        let bal = t.shares().balance(&u);
+        let paused = t.vault.paused();
+        let before = t.price();
+        // Actions that move the NAV may move the price; all others must not lower it.
+        let mut nav_moves = false;
+        let mut went = true;
+
+        match act {
+            Act::Deposit => {
+                // 1 in 10 is below the 1 USDC minimum and must be refused.
+                let amt = if rng.range(0, 9) == 0 {
+                    rng.range(1, ONE - 1)
+                } else {
+                    rng.range(ONE, 5_000 * ONE)
+                };
+                let r = t.vault.try_deposit(&u, &amt, &0);
+                went = r.is_ok();
+                if amt < ONE {
+                    assert!(r.is_err(), "deposit below minimum accepted");
+                }
+            }
+            Act::WithdrawInstant => {
+                // $1-150: inside the per-user daily cap most of the time.
+                let s = t.shares_worth(rng.range(ONE, 150 * ONE)).min(bal);
+                went = s > 0 && t.vault.try_withdraw_instant(&u, &s, &0).is_ok();
+            }
+            Act::RequestWithdraw => {
+                let s = bal * rng.range(5, 40) / 100;
+                went = false;
+                if s > 0 {
+                    let r = t.vault.try_request_withdraw(&u, &s);
+                    went = r.is_ok();
+                    if let Ok(Ok(id)) = r {
+                        open.push(id);
+                    }
+                    // Invariant 8: pause never blocks the queue.
+                    if paused {
+                        assert_ne!(
+                            r.err(),
+                            Some(Ok(err(VaultError::Paused))),
+                            "pause blocked request_withdraw"
+                        );
+                    }
+                }
+            }
+            Act::ProcessQueue => {
+                let r = t.vault.try_process_queue(&(rng.range(1, 5) as u32));
+                went = matches!(r, Ok(Ok(n)) if n > 0);
+                if paused {
+                    assert_ne!(
+                        r.err(),
+                        Some(Ok(err(VaultError::Paused))),
+                        "pause blocked process_queue"
+                    );
+                }
+            }
+            Act::Claim => {
+                went = false;
+                if !open.is_empty() {
+                    let i = rng.range(0, open.len() as i128 - 1) as usize;
+                    let id = open[i];
+                    let r = t.vault.try_claim(&id);
+                    if paused {
+                        assert_ne!(
+                            r.err(),
+                            Some(Ok(err(VaultError::Paused))),
+                            "pause blocked claim"
+                        );
+                    }
+                    if r.is_ok() {
+                        went = true;
+                        open.swap_remove(i);
+                        claimed.push(id);
+                        // Invariant 6: each item is claimed once.
+                        assert!(
+                            t.vault.try_claim(&id).is_err(),
+                            "request {id} claimed twice"
+                        );
+                    }
+                }
+            }
+            Act::ClaimRewards => {
+                went = matches!(t.vault.try_claim_rewards(&u), Ok(Ok(x)) if x > 0);
+            }
+            Act::Release => {
+                // Prefer a saver with a vesting schedule, else the random one.
+                let v = users
+                    .iter()
+                    .find(|h| t.vault.user_rewards(h).vested > 0)
+                    .cloned()
+                    .unwrap_or(u.clone());
+                went = matches!(t.vault.try_release(&v), Ok(Ok(x)) if x > 0);
+            }
+            Act::BuyUstry => {
+                let amt = rng.range(ONE / 2, 300 * ONE);
+                went = t.vault.try_buy_ustry(&buyer, &amt, &0).is_ok();
+            }
+            Act::AdvanceDays => {
+                nav_moves = true;
+                move_clock(&t, rng.range(1, 7) as u32, 350);
+                // Re-open deposits after a drop now and then (admin), so a seed
+                // does not stay ExitOnly for the rest of its run.
+                if t.vault.mode() == Mode::ExitOnly && rng.range(0, 1) == 0 {
+                    t.vault.resume();
+                }
+            }
+            Act::SoftDrop => {
+                nav_moves = true;
+                // 0.1 % to 2 %: below or above the 0.5 % ExitOnly threshold, never a hard drop.
+                let n = t.ef.nav().nav;
+                t.post_nav(n - n * rng.range(10, 200) / 10_000);
+                let _ = t.vault.sync_nav();
+            }
+            Act::FundEpoch => {
+                let i = t.vault.reward_info();
+                if !i.closed && i.sponsor.is_some() && t.vault.now() >= i.end {
+                    t.vault.close_epoch();
+                }
+                let amt = rng.range(100, 2_000) * ONE;
+                let sponsor = t.user(amt);
+                holders.push(sponsor.clone()); // gets shares back when its campaign closes
+                went = t
+                    .vault
+                    .try_fund_epoch(&sponsor, &amt, &(rng.range(1, 30) as u64 * DAY))
+                    .is_ok();
+            }
+            Act::TogglePause => {
+                if paused {
+                    t.vault.unpause();
+                } else {
+                    t.vault.pause();
+                }
+            }
+        }
+
+        if went {
+            ok[act as usize] += 1;
+        }
+        t.check_invariants();
+        t.check_rewards(&holders);
+        // Invariant 5: per-user daily exits stay within the user cap.
+        for h in &users {
+            assert!(t.vault.user_remaining_today(h) >= 0);
+        }
+        // Invariant 3: user actions never lower the share price at an unchanged NAV.
+        if !nav_moves {
+            assert_price_not_lower(before, t.price());
+        }
+    }
+    let _ = claimed;
+}
+
+#[test]
+fn randomized_actions_keep_invariants() {
+    let started = std::time::Instant::now();
+    let mut ok = [0u32; 12];
+    for seed in 1..=SEEDS {
+        let at = core::cell::Cell::new((0usize, Act::Deposit));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_random(seed, &at, &mut ok)
+        }));
+        if let Err(e) = r {
+            let msg = e
+                .downcast_ref::<std::string::String>()
+                .cloned()
+                .or_else(|| {
+                    e.downcast_ref::<&str>()
+                        .map(|s| std::string::String::from(*s))
+                })
+                .unwrap_or_default();
+            let (step, act) = at.get();
+            panic!("randomized test failed: seed {seed}, step {step} ({act:?}): {msg}");
+        }
+    }
+    std::println!(
+        "randomized: {SEEDS} seeds x {STEPS} steps in {:?}",
+        started.elapsed()
+    );
+    std::println!("went through (not refused): {ok:?}");
+    // Every kind of action must really run somewhere, or the test proves little.
+    for (i, n) in ok.iter().enumerate() {
+        assert!(*n > 0, "action #{i} never went through in any seed");
+    }
 }

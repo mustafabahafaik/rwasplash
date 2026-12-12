@@ -200,7 +200,11 @@ mod test {
         // 1 USDC at 1.00 + 15 bps -> 0.998502246... USTRY, rounded down.
         assert_eq!(ustry_for_usdc_at_spread(&e, SCALE, SCALE, 15), 9_985_022);
         // The buyer never pays less than exactly NAV * 1.0015 per USTRY.
-        for (usdc, nav) in [(SCALE, 10_700_000), (123_456_789, 10_000_001), (7, 14_999_999)] {
+        for (usdc, nav) in [
+            (SCALE, 10_700_000),
+            (123_456_789, 10_000_001),
+            (7, 14_999_999),
+        ] {
             let out = ustry_for_usdc_at_spread(&e, usdc, nav, 15);
             assert!(out * nav * (BPS + 15) <= usdc * SCALE * BPS);
             assert!((out + 1) * nav * (BPS + 15) > usdc * SCALE * BPS);
