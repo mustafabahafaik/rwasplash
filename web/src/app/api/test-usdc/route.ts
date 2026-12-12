@@ -4,7 +4,7 @@
 //
 // 1. Account missing on testnet -> fund it with friendbot.
 // 2. No USDC trustline -> reply "need_trustline"; the browser signs a
-//    changeTrust with Freighter and calls again.
+//    changeTrust with the connected wallet and calls again.
 // 3. Otherwise mint 1,000 USDC, at most once a day per address (in memory).
 //
 // Route rate limit (20 s, all visitors): checked first, but the slot is only

@@ -1,9 +1,9 @@
 // Browser side of "Get test USDC": calls /api/test-usdc and, when the account
-// has no USDC trustline yet, has Freighter sign a changeTrust first.
+// has no USDC trustline yet, has the connected wallet sign a changeTrust first.
 import { Asset, BASE_FEE, Operation, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
 import { FriendlyError } from "./errors";
-import { signTransaction } from "./wallet";
+import { signTransaction, walletName } from "./wallet";
 
 type FaucetReply =
   | { status: "minted"; amount: number; hash?: string; funded: boolean }
@@ -29,7 +29,7 @@ async function callFaucet(address: string): Promise<FaucetReply> {
   }
 }
 
-/** Freighter signs a changeTrust for CODE:ISSUER, then we wait for it on-chain. */
+/** The connected wallet signs a changeTrust for CODE:ISSUER, then we wait for it on-chain. */
 export async function addTrustline(address: string, code: string, issuer: string) {
   const server = new rpc.Server(config.rpcUrl);
   const account = await server.getAccount(address);
@@ -57,7 +57,7 @@ export async function getTestUsdc(address: string, onStep: (step: string) => voi
 
   if (reply.status === "need_trustline") {
     onStep(
-      `${reply.funded ? "Account funded with test XLM. " : ""}Approve the USDC trustline in Varial (formerly Freighter)…`,
+      `${reply.funded ? "Account funded with test XLM. " : ""}Approve the USDC trustline in ${walletName()}…`,
     );
     await addTrustline(address, reply.code, reply.issuer);
     onStep("Trustline added. Minting 1,000 test USDC…");

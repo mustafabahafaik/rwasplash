@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { connectWallet, disconnectWallet } from "@/lib/wallet";
+import { useEffect, useState } from "react";
+import { connectWallet, disconnectWallet, networkWarning, walletName } from "@/lib/wallet";
 import { shortAddress } from "@/lib/format";
 
 type Props = {
@@ -13,12 +13,24 @@ type Props = {
 export default function WalletButton({ address, onMessage }: Props) {
   const [busy, setBusy] = useState(false);
 
+  // After a reload: re-check the stored wallet's network (wallets that can report it).
+  useEffect(() => {
+    if (!address) return;
+    let alive = true;
+    networkWarning().then((warning) => {
+      if (alive && warning) onMessage({ warning });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [address, onMessage]);
+
   const connect = async () => {
     setBusy(true);
     onMessage({});
     try {
-      const { warning } = await connectWallet();
-      onMessage({ warning });
+      const r = await connectWallet(); // opens the wallet picker; null = closed
+      if (r) onMessage({ warning: r.warning });
     } catch (e) {
       onMessage({ error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -36,6 +48,7 @@ export default function WalletButton({ address, onMessage }: Props) {
   if (address) {
     return (
       <div className="flex items-center gap-3">
+        <span className="text-xs text-neutral-500">{walletName()}</span>
         <span className="rounded-lg border border-neutral-800 px-3 py-1.5 font-mono text-sm" title={address}>
           {shortAddress(address)}
         </span>

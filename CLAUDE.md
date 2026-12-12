@@ -140,7 +140,9 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
 
 ## Web app (web/)
 - `/` landing: DONE (dead capital meter, live from mainnet Horizon with snapshot fallback, + live NAV).
-- `/app`: connect wallet (Stellar Wallets Kit, Varial first: Freighter was renamed Varial on 2026-10-29; UI says "Varial (formerly Freighter)"), balances in $, deposit, instant withdraw (show
+- `/app`: connect wallet (Stellar Wallets Kit 2.8 picker, `authModal`: Varial first and default, then xBull, Albedo (web, no
+  extension), LOBSTR, Hana, Rabet; wallet id stored with the address. Freighter was renamed Varial on 2026-10-29; UI says
+  "Varial (formerly Freighter)". Only Varial reports its network; every wallet signs with the Testnet passphrase), balances in $, deposit, instant withdraw (show
   remaining cap today), queue withdraw, rewards + vesting bar.
 - Demo controls (server-side Next.js route handlers, secrets only in `.env.local`):
   "+7 days" / "+30 days" -> `mock_etherfuse.demo_advance` then `vault.sync_nav`;
@@ -151,7 +153,7 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
   sponsor campaign, not interest. Not available to US persons."
 - Contract calls: generate TS bindings with `stellar contract bindings typescript`.
 - Passkey wallet + OpenZeppelin Channels relayer (testnet endpoint) is a **timeboxed experiment (max 3 h)**.
-  If it fails, keep Freighter. The relayer must sponsor exits too, not only deposits.
+  If it fails, keep the wallet picker. The relayer must sponsor exits too, not only deposits.
 
 ## Economics (for the README / slide; assumptions stated)
 Split of yield: 90% users / 5% growth (rewards) / 5% protocol. Buffer 8%. Assumed USTRY net yield 3.5% (Dec 2026 rate
@@ -164,7 +166,7 @@ give zero gain from splitting accounts.
 
 ## Demo (3 min video, English)
 1. Dead capital meter (live, mainnet): "$11.9M issued, over 90% sitting idle in plain accounts".
-2. Deposit 100 USDC (passkey if it works, else Freighter).
+2. Deposit 100 USDC (passkey if it works, else Varial (formerly Freighter); Albedo needs no extension).
 3. "+30 days": NAV and balance up, vesting bar moves.
 4. Instant withdraw, remaining daily cap shown.
 5. Attack: NAV 1.31 posted -> vault rejects (NavRejected), explorer link.

@@ -7,7 +7,7 @@
 // failing contract is read from the simulation's diagnostic events.
 import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { config } from "./config";
-import { WalletError } from "./wallet";
+import { WalletError, walletName } from "./wallet";
 
 export const VAULT_ERRORS: Record<number, string> = {
   1: "The amount is too large for the vault to process.", // MathOverflow
@@ -127,11 +127,11 @@ export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
 
   if ((e instanceof WalletError && e.code === -4) || name === "UserRejectedError" || /reject|declin|denied|cancel/i.test(msg)) {
-    return "You cancelled the request in Varial (formerly Freighter).";
+    return `You cancelled the request in ${walletName()}.`;
   }
-  if (/not on Testnet/i.test(msg)) return "Varial (formerly Freighter) is not on Testnet. Switch the network in Varial to Testnet.";
+  if (/not on Testnet/i.test(msg)) return msg; // already names the wallet: "Switch <Wallet> to Testnet."
   if (/wallet not found|Freighter not found|not connected|not installed/i.test(msg)) {
-    return "Varial (formerly Freighter) is not available. Unlock or install the extension and try again.";
+    return `${walletName()} is not available. Unlock or install it and try again.`;
   }
   if (name === "TransactionStillPendingError") {
     return "The transaction is still pending. Check the explorer in a minute; your balances refresh automatically.";

@@ -33,7 +33,11 @@ export default function SavingsApp() {
       <SiteHeader right={<WalletButton address={address} onMessage={setMessage} />} />
 
       {message.error && <p className="text-sm text-red-400">{message.error}</p>}
-      {message.warning && <p className="text-sm text-amber-400">{message.warning}</p>}
+      {message.warning && (
+        <p className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert">
+          {message.warning}
+        </p>
+      )}
 
       {!config.contracts.vault ? (
         <p className="text-sm text-neutral-500">Vault not deployed yet: run scripts\deploy-vault.ps1</p>
@@ -41,7 +45,8 @@ export default function SavingsApp() {
         <section className="rounded-xl border border-neutral-800 p-8 text-center">
           <p className="text-lg font-medium">Connect your wallet</p>
           <p className="mt-2 text-sm text-neutral-400">
-            Use Varial (formerly Freighter) on Testnet to see your balances and get test USDC.
+            Any Stellar wallet set to Testnet: Varial (formerly Freighter), xBull, Albedo (no extension needed), LOBSTR, Hana or
+            Rabet. Then see your balances and get test USDC.
           </p>
         </section>
       ) : (

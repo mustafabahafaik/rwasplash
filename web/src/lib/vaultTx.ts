@@ -1,4 +1,4 @@
-// Vault previews (read-only) and signed vault transactions (Freighter).
+// Vault previews (read-only) and signed vault transactions (connected wallet).
 import { contract, rpc } from "@stellar/stellar-sdk";
 import { vaultClient, view } from "./contracts";
 import { FriendlyError, simulationMessage } from "./errors";
@@ -34,7 +34,7 @@ export type TxStep = "build" | "sign" | "submit";
 export type TxOutcome<T> = { hash?: string; result: T };
 
 /**
- * Simulate, then ask Freighter to sign, then send and wait for the result.
+ * Simulate, then ask the connected wallet to sign, then send and wait for the result.
  * A failing simulation throws a FriendlyError before anything is signed.
  */
 async function run<T>(

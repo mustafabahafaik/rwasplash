@@ -13,6 +13,7 @@ import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
 import { usePreview } from "@/hooks/usePreview";
 import TxStatus, { type Status } from "./TxStatus";
 import WalletButton from "./WalletButton";
+import { walletName } from "@/lib/wallet";
 import { STEP_TEXT } from "./DepositForm";
 
 type Props = {
@@ -96,7 +97,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
 
   const trust = async () => {
     if (!address || !me || busy) return;
-    setStatus({ kind: "pending", text: "Approve the USTRY trustline in Varial (formerly Freighter)…" });
+    setStatus({ kind: "pending", text: `Approve the USTRY trustline in ${walletName()}…` });
     try {
       await addTrustline(address, me.ustryAsset.code, me.ustryAsset.issuer);
       setStatus({ kind: "success", text: "USTRY trustline added. You can buy now." });
@@ -122,7 +123,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
       {address === undefined ? null : !address ? (
         <div className="flex flex-wrap items-center gap-3">
           <WalletButton address={address} onMessage={setWalletMsg} />
-          <span className="text-sm text-neutral-400">Connect Varial (formerly Freighter) on Testnet to buy.</span>
+          <span className="text-sm text-neutral-400">Connect a Stellar wallet set to Testnet to buy (Albedo works without an extension).</span>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -225,7 +226,11 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
       )}
 
       {walletMsg.error && <p className="text-sm text-red-400">{walletMsg.error}</p>}
-      {walletMsg.warning && <p className="text-sm text-amber-400">{walletMsg.warning}</p>}
+      {walletMsg.warning && (
+        <p className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert">
+          {walletMsg.warning}
+        </p>
+      )}
       <TxStatus status={status} />
     </section>
   );
