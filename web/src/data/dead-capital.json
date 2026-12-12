@@ -1,8 +1,8 @@
 {
-  "asOf": "2026-12-05",
-  "source": "DefiLlama RWA: Etherfuse US Treasury Notes (USTRY)",
-  "sourceUrl": "https://defillama.com/rwa/asset/ustry",
-  "ustryOnStellarUsd": 11160000,
-  "ustryInStellarDefiUsd": 0,
-  "note": "DefiLlama lists about $21 of USTRY active in DeFi, all of it on Solana (FluxBeam). None on Stellar."
+  "asOf": "2026-12-12",
+  "source": "Stellar mainnet Horizon: Etherfuse USTRY",
+  "sourceUrl": "https://stellar.expert/explorer/public/asset/USTRY-GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC",
+  "ustryOnStellarUsd": 11950779,
+  "ustryInStellarDefiUsd": 1139955,
+  "note": "11,168,952 USTRY issued; 1,064,494 held by Soroban contracts and 884 in AMM pools, at ~$1.07. Contract balances can include lending pools, vaults and smart wallets."
 }

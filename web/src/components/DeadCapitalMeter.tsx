@@ -4,10 +4,14 @@ const usd = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const units = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
-/** Issued USTRY on Stellar vs. the part at work in Stellar DeFi. Live or snapshot (the badge says which). */
+/**
+ * Issued USTRY on Stellar vs. the part sitting idle in plain accounts (not in
+ * any Soroban contract or AMM pool). Live or snapshot: the badge says which.
+ */
 export default function DeadCapitalMeter({ data, loading = false }: { data: DeadCapital; loading?: boolean }) {
   const live = data.source === "live";
-  const share = data.issuedUsd > 0 ? (data.defiUsd / data.issuedUsd) * 100 : 0;
+  const idleUsd = Math.max(0, data.issuedUsd - data.defiUsd);
+  const share = (v: number) => (data.issuedUsd > 0 ? `${((v / data.issuedUsd) * 100).toFixed(1)}%` : "-");
   return (
     <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 text-neutral-100">
       <div className="flex items-center justify-between gap-4">
@@ -31,18 +35,24 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
           {data.units && <p className="mt-1 text-xs text-neutral-600">{units(data.units.supply)} USTRY</p>}
         </div>
         <div>
-          <p className="text-4xl font-semibold text-amber-400">{usd(data.defiUsd)}</p>
+          <p className="text-4xl font-semibold text-amber-400">{share(idleUsd)}</p>
           <p className="mt-1 text-sm text-neutral-400">
-            of it at work in Stellar DeFi{data.issuedUsd > 0 ? ` (${share.toFixed(1)}%)` : ""}
+            of it ({usd(idleUsd)}) sits idle in plain accounts, outside any contract or pool
           </p>
-          {data.units && (
-            <p className="mt-1 text-xs text-neutral-600">
-              {units(data.units.contracts)} USTRY in Soroban contracts + {units(data.units.pools)} in AMM pools
-            </p>
-          )}
         </div>
       </div>
-      <p className="mt-6 text-xs text-neutral-500">
+      <p className="mt-4 text-sm text-neutral-400">
+        At most {usd(data.defiUsd)} ({share(data.defiUsd)}) is in Stellar DeFi: held by Soroban contracts or AMM
+        pools
+        {data.units && (
+          <span className="text-neutral-500">
+            {" "}
+            ({units(data.units.contracts)} USTRY in contracts, {units(data.units.pools)} in pools)
+          </span>
+        )}
+        .
+      </p>
+      <p className="mt-4 text-xs text-neutral-500">
         {live
           ? `Read ${new Date(data.asOf).toLocaleString("en-US", { timeZone: "UTC" })} UTC, refreshed every 10 min · USTRY at ~$${data.priceUsd?.toFixed(2)}`
           : `Snapshot ${data.asOf}`}{" "}

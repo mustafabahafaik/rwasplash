@@ -9,7 +9,9 @@ Build Dec 8-20 2026, **submit by Dec 20 noon** (public GitHub repo linked on eve
 Judges: Stellar Chile, Rise In, SDF, Trustless Work. They want: a working demo, a clear README, a real problem.
 
 ## One-line pitch
-~$11M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar and ~$0 of it is used in Stellar DeFi.
+~$11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar and over 90% of it sits idle in plain
+accounts: only ~$1.1M (9.5%) is held by any Soroban contract or AMM pool, and Horizon cannot tell how much of that is
+real DeFi rather than contract wallets (mainnet Horizon, 2026-12-12; earlier DefiLlama snapshot showed ~$0 in DeFi).
 We build a savings vault + distribution layer: users deposit USDC (no XLM, no seed phrase planned via passkey),
 earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded vesting rewards for holding over time
 (a TokenSplash-style campaign, but rewards follow balance x time, not trading volume, so wash trading earns nothing).
@@ -135,7 +137,7 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
 9. NAV jump +22% (1.07 -> 1.31) is rejected; demo_advance 30 days at 3.5% APR is accepted
 
 ## Web app (web/)
-- `/` landing: DONE (dead capital meter snapshot + live NAV).
+- `/` landing: DONE (dead capital meter, live from mainnet Horizon with snapshot fallback, + live NAV).
 - `/app`: connect wallet (Stellar Wallets Kit, Freighter first), balances in $, deposit, instant withdraw (show
   remaining cap today), queue withdraw, rewards + vesting bar.
 - Demo controls (server-side Next.js route handlers, secrets only in `.env.local`):
@@ -159,7 +161,7 @@ Bot ROI: a fixed $5 sign-up bonus pays a bot ~19x (1,000 bot accounts take ~62% 
 give zero gain from splitting accounts.
 
 ## Demo (3 min video, English)
-1. Dead capital meter: "$11M issued, $0 used in Stellar DeFi".
+1. Dead capital meter (live, mainnet): "$11.9M issued, over 90% sitting idle in plain accounts".
 2. Deposit 100 USDC (passkey if it works, else Freighter).
 3. "+30 days": NAV and balance up, vesting bar moves.
 4. Instant withdraw, remaining daily cap shown.

@@ -18,8 +18,8 @@ export default function UsagePage() {
         <div>
           <h1 className="text-3xl font-semibold">Dead capital on Stellar</h1>
           <p className="mt-1 text-neutral-400">
-            Tokenized US Treasuries are issued on Stellar, but very little of them is put to work. RWASplash turns
-            them into savings and gives outsiders a way to use them.
+            Tokenized US Treasuries are issued on Stellar, but most of them sit idle in plain accounts. RWASplash
+            turns them into savings and gives outsiders a way to use them.
           </p>
         </div>
         <DeadCapitalSection />
