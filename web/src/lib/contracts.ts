@@ -110,6 +110,35 @@ export interface UserRewards {
   vest_end: bigint;
 }
 
+/** Internal accounting (never derived from token balances). */
+export interface Book {
+  usdc: bigint;
+  ustry: bigint;
+  reserved: bigint;
+  pending: bigint;
+}
+
+export interface BuyInfo {
+  /** USDC per 1 USTRY (NAV + spread, rounded up), 7 decimals. */
+  price: bigint;
+  nav: bigint;
+  spread_bps: number;
+  daily_cap: bigint;
+  used_today: bigint;
+  remaining_today: bigint;
+  ustry_available: bigint;
+  min_buy: bigint;
+  /** A purchase is possible right now. */
+  open: boolean;
+}
+
+export interface UsageStats {
+  buys: bigint;
+  usdc_volume: bigint;
+  ustry_volume: bigint;
+  unique_buyers: bigint;
+}
+
 export interface VaultContract {
   /** spUSD share balance (10 decimals). OpenZeppelin names the argument `account`. */
   balance(args: { account: string }, opts?: Opts): Tx<bigint>;
@@ -128,6 +157,12 @@ export interface VaultContract {
   deposit(args: { user: string; usdc_amount: bigint; min_shares: bigint }, opts?: Opts): Tx<bigint>;
   withdraw_instant(args: { user: string; shares: bigint; min_out: bigint }, opts?: Opts): Tx<bigint>;
   paused(opts?: Opts): Tx<boolean>;
+  accounting(opts?: Opts): Tx<Book>;
+  buy_info(opts?: Opts): Tx<BuyInfo>;
+  /** USTRY that `usdc_amount` buys at NAV + 15 bps (rounded down). */
+  preview_buy(args: { usdc_amount: bigint }, opts?: Opts): Tx<bigint>;
+  usage_stats(opts?: Opts): Tx<UsageStats>;
+  buy_ustry(args: { buyer: string; usdc_amount: bigint; min_ustry_out: bigint }, opts?: Opts): Tx<bigint>;
   queue_info(opts?: Opts): Tx<QueueInfo>;
   /** Open (pending or settled, unclaimed) requests of `user`, oldest first. */
   user_requests(args: { user: string }, opts?: Opts): Tx<WithdrawRequest[]>;
@@ -197,6 +232,8 @@ export const etherfuseClient = (signer?: SignerOptions) =>
   client<EtherfuseContract>(config.contracts.etherfuse, signer);
 
 export const usdcClient = (signer?: SignerOptions) => client<TokenContract>(config.contracts.usdc, signer);
+
+export const ustryClient = (signer?: SignerOptions) => client<TokenContract>(config.contracts.ustry, signer);
 
 /** Simulate a view call and return its decoded result. */
 export async function view<T>(tx: Tx<T>): Promise<T> {

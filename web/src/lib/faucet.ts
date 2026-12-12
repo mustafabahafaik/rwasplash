@@ -28,7 +28,8 @@ async function callFaucet(address: string): Promise<FaucetReply> {
   }
 }
 
-async function addTrustline(address: string, code: string, issuer: string) {
+/** Freighter signs a changeTrust for CODE:ISSUER, then we wait for it on-chain. */
+export async function addTrustline(address: string, code: string, issuer: string) {
   const server = new rpc.Server(config.rpcUrl);
   const account = await server.getAccount(address);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: config.networkPassphrase })

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import DeadCapitalMeter from "@/components/DeadCapitalMeter";
+import DeadCapitalSection from "@/components/DeadCapitalSection";
 import NavTicker from "@/components/NavTicker";
+import SiteHeader from "@/components/SiteHeader";
 
 const steps = [
   { t: "Sign in with Face ID", d: "A passkey wallet. No seed phrase, no XLM." },
@@ -11,7 +12,7 @@ const steps = [
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-10 px-6 py-16">
-      <p className="text-xl font-bold tracking-tight">RWASplash</p>
+      <SiteHeader />
 
       <header className="flex flex-col gap-4">
         <p className="text-xs uppercase tracking-widest text-neutral-500">Testnet prototype · not audited</p>
@@ -31,7 +32,7 @@ export default function Home() {
         </Link>
       </header>
 
-      <DeadCapitalMeter />
+      <DeadCapitalSection />
 
       <section className="grid gap-4 sm:grid-cols-3">
         {steps.map((s, i) => (

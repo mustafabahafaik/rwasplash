@@ -5,6 +5,7 @@ import {
   modeTag,
   tagOf,
   usdcClient,
+  ustryClient,
   vaultClient,
   view,
   type ModeTag,
@@ -92,20 +93,25 @@ export type Dashboard = {
   raw: { usdc: bigint; shares: bigint; sharesValue: bigint; userRemainingToday: bigint };
 };
 
-let usdcAssetPromise: Promise<Asset> | null = null;
+const assetPromises = new Map<string, Promise<Asset>>();
 
-/** The classic asset behind the USDC Stellar Asset Contract (its name is "CODE:ISSUER"). */
-export function usdcAsset(): Promise<Asset> {
-  if (!usdcAssetPromise) {
-    usdcAssetPromise = (async () => {
-      const name = await view((await usdcClient()).name());
+/** The classic asset behind a Stellar Asset Contract (its SEP-41 name is "CODE:ISSUER"). */
+function sacAsset(key: string, load: () => ReturnType<typeof usdcClient>): Promise<Asset> {
+  let p = assetPromises.get(key);
+  if (!p) {
+    p = (async () => {
+      const name = await view((await load()).name());
       const [code, issuer] = name.split(":");
       return new Asset(code, issuer);
     })();
-    usdcAssetPromise.catch(() => (usdcAssetPromise = null));
+    p.catch(() => assetPromises.delete(key));
+    assetPromises.set(key, p);
   }
-  return usdcAssetPromise;
+  return p;
 }
+
+export const usdcAsset = () => sacAsset("usdc", () => usdcClient());
+export const ustryAsset = () => sacAsset("ustry", () => ustryClient());
 
 /** 1,000 spUSD: priced once per refresh to convert share amounts to dollars. */
 const PRICE_PROBE = BigInt(10) ** BigInt(SHARE_DECIMALS + 3);

@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { config } from "@/lib/config";
 import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
 import { useDashboard } from "@/hooks/useDashboard";
 import WalletButton from "./WalletButton";
+import SiteHeader from "./SiteHeader";
 import BalancePanel from "./BalancePanel";
 import GetTestUsdc from "./GetTestUsdc";
 import DepositForm from "./DepositForm";
@@ -30,12 +30,7 @@ export default function SavingsApp() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-8 px-6 py-10">
-      <header className="flex items-center justify-between gap-4">
-        <Link href="/" className="text-xl font-bold tracking-tight">
-          RWASplash
-        </Link>
-        <WalletButton address={address} onMessage={setMessage} />
-      </header>
+      <SiteHeader right={<WalletButton address={address} onMessage={setMessage} />} />
 
       {message.error && <p className="text-sm text-red-400">{message.error}</p>}
       {message.warning && <p className="text-sm text-amber-400">{message.warning}</p>}

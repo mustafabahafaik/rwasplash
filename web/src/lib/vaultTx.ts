@@ -69,6 +69,14 @@ export function withdrawInstant(address: string, shares: bigint, minOut: bigint,
   return run(address, (v) => v.withdraw_instant({ user: address, shares, min_out: minOut }), onStep);
 }
 
+export async function previewBuy(usdc: bigint): Promise<bigint> {
+  return view((await vaultClient()).preview_buy({ usdc_amount: usdc }));
+}
+
+export function buyUstry(address: string, usdc: bigint, minOut: bigint, onStep: (s: TxStep) => void) {
+  return run(address, (v) => v.buy_ustry({ buyer: address, usdc_amount: usdc, min_ustry_out: minOut }), onStep);
+}
+
 export function requestWithdraw(address: string, shares: bigint, onStep: (s: TxStep) => void) {
   return run(address, (v) => v.request_withdraw({ user: address, shares }), onStep);
 }
