@@ -2,6 +2,8 @@
 
 > Build Your Bridge hackathon (Rise In × Stellar Chile × Stellar Türkiye) · DeFi & Savings track · **testnet prototype, not audited**
 
+**Live demo: (link eklenecek)** · Runs on Stellar **testnet** with mock USDC and mock USTRY: no real money, test funds only.
+
 About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts. Only about $1.1M (9.5%) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets, so the share actually at work in Stellar DeFi is at most that (Stellar mainnet Horizon, 2026-12-12). RWASplash is a savings vault plus a distribution layer: users deposit USDC with a passkey (no XLM, no seed phrase), earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
 
 ## Status

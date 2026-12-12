@@ -4,5 +4,5 @@
 import { fundCampaign, runDemo } from "@/lib/server/demo";
 
 export async function POST() {
-  return runDemo(fundCampaign);
+  return runDemo("fund-campaign", fundCampaign);
 }

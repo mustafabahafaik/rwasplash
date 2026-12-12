@@ -2,5 +2,5 @@
 import { attack, runDemo } from "@/lib/server/demo";
 
 export async function POST() {
-  return runDemo(attack);
+  return runDemo("attack", attack);
 }

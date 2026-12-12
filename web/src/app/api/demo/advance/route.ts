@@ -2,7 +2,7 @@
 import { advance, DemoFailure, runDemo } from "@/lib/server/demo";
 
 export async function POST(request: Request) {
-  return runDemo(async () => {
+  return runDemo("advance", async () => {
     const body = (await request.json().catch(() => ({}))) as { days?: unknown };
     if (body.days !== 7 && body.days !== 30) throw new DemoFailure(400, "days must be 7 or 30.");
     return advance(body.days);

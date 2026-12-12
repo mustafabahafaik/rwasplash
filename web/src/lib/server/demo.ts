@@ -6,6 +6,7 @@ import { Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, rpc,
 import { config, SCALE } from "@/lib/config";
 import { etherfuseClient, usdcClient, vaultClient, view, type SignerOptions } from "@/lib/contracts";
 import { accountExists, trustlineBalance } from "@/lib/ledger";
+import { rateLimited, takeSlot } from "@/lib/server/rateLimit";
 import type {
   AdvanceResult,
   AttackResult,
@@ -307,9 +308,14 @@ export async function closeCampaign(): Promise<CloseCampaignResult> {
 
 // ---------------------------------------------------------------- route glue
 
-/** 404 unless DEMO_MODE=true; one action at a time; only safe messages leave the server. */
-export async function runDemo(fn: () => Promise<object>): Promise<Response> {
+/**
+ * 404 unless DEMO_MODE=true; 429 when `route` ran less than 20 s ago; one
+ * action at a time; only safe messages leave the server.
+ */
+export async function runDemo(route: string, fn: () => Promise<object>): Promise<Response> {
   if (!demoEnabled()) return new Response("Not found", { status: 404 });
+  const wait = takeSlot(route);
+  if (wait > 0) return rateLimited(wait);
   try {
     return Response.json(await exclusive(fn));
   } catch (e) {

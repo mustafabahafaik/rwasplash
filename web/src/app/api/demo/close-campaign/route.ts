@@ -3,5 +3,5 @@
 import { closeCampaign, runDemo } from "@/lib/server/demo";
 
 export async function POST() {
-  return runDemo(closeCampaign);
+  return runDemo("close-campaign", closeCampaign);
 }

@@ -43,7 +43,11 @@ async function post<T>(path: string, body?: object): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  const data = (await res.json().catch(() => null)) as (T & { error?: string; retryAfter?: number }) | null;
+  if (res.status === 429) {
+    const s = data?.retryAfter;
+    throw new DemoRequestError(`Please wait a few seconds${s ? ` (about ${s} s)` : ""}: one demo action of each kind every 20 s.`);
+  }
   if (!res.ok || !data) throw new DemoRequestError(data?.error ?? "The demo action failed. Try again in a few seconds.");
   return data;
 }

@@ -9,6 +9,7 @@ type FaucetReply =
   | { status: "minted"; amount: number; hash?: string; funded: boolean }
   | { status: "need_trustline"; code: string; issuer: string; funded: boolean }
   | { status: "limited"; nextAt: number }
+  | { status: "rate_limited"; error: string; retryAfter: number }
   | { status: "error"; error: string };
 
 export type FaucetResult =
@@ -70,6 +71,8 @@ export async function getTestUsdc(address: string, onStep: (step: string) => voi
       return { kind: "limited", nextAt: new Date(reply.nextAt) };
     case "need_trustline":
       throw new FriendlyError("The USDC trustline is still missing. Try again in a few seconds.");
+    case "rate_limited":
+      throw new FriendlyError(`Please wait a few seconds (about ${reply.retryAfter} s) and try again.`);
     default:
       throw new FriendlyError(reply.error);
   }

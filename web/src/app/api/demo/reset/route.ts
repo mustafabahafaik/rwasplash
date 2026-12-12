@@ -2,5 +2,5 @@
 import { resetNav, runDemo } from "@/lib/server/demo";
 
 export async function POST() {
-  return runDemo(resetNav);
+  return runDemo("reset", resetNav);
 }

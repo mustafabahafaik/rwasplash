@@ -6,10 +6,15 @@
 // 2. No USDC trustline -> reply "need_trustline"; the browser signs a
 //    changeTrust with Freighter and calls again.
 // 3. Otherwise mint 1,000 USDC, at most once a day per address (in memory).
+//
+// Route rate limit (20 s, all visitors): checked first, but the slot is only
+// taken by a mint. The "need_trustline" reply signs nothing with our keys,
+// so the browser's follow-up call right after the trustline still goes through.
 import { Asset, Keypair, StrKey, contract, rpc } from "@stellar/stellar-sdk";
 import { config, SCALE } from "@/lib/config";
 import { usdcClient } from "@/lib/contracts";
 import { accountExists, trustlineBalance } from "@/lib/ledger";
+import { cooldown, rateLimited, takeSlot } from "@/lib/server/rateLimit";
 
 const MINT_AMOUNT = BigInt(1_000 * SCALE);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +25,12 @@ const lastMint = (g.__testUsdcMints ??= new Map<string, number>());
 
 const json = (body: object, status = 200) => Response.json(body, { status });
 
+const ROUTE = "test-usdc";
+
 export async function POST(request: Request) {
+  const busy = cooldown(ROUTE);
+  if (busy > 0) return rateLimited(busy);
+
   let address: unknown;
   try {
     ({ address } = await request.json());
@@ -79,6 +89,8 @@ export async function POST(request: Request) {
   if (prev !== undefined && now - prev < DAY_MS) {
     return json({ status: "limited", nextAt: prev + DAY_MS }, 429);
   }
+  const wait = takeSlot(ROUTE);
+  if (wait > 0) return rateLimited(wait);
   lastMint.set(address, now);
 
   try {
