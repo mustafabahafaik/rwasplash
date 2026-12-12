@@ -147,7 +147,7 @@ and the interactive calculator on [/usage](https://rwasplash.vercel.app/usage).
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Savers
         PK["Passkey smart account (C...)"]
         WL["Stellar wallet (G...)"]
