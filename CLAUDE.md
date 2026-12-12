@@ -25,7 +25,7 @@ earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded ves
 - Keep `.ps1` files **ASCII only** (PS 5.1 reads BOM-less files as ANSI).
 - Run scripts with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1`.
 - Contract tests: `cd contracts; cargo test; cargo test --features demo` (both must pass).
-- Web: Next.js 16 app in `web/` (created by create-next-app; our files from `web-src/` were copied in). `cd web; npm run dev`.
+- Web: Next.js 16 app in `web/`. `cd web; npm run dev`.
 - Never commit secrets: `web/.env.local` and `.stellar/` are gitignored. Testnet only.
 
 ## Repository
@@ -36,7 +36,6 @@ contracts/
 scripts/
   deploy-testnet.ps1  Windows deploy (mock USDC, mock USTRY, MockEtherfuse) -> writes web/.env.local
   deploy-testnet.sh   bash equivalent
-web-src/            our web files (already copied into web/)
 web/                Next.js app
 ```
 
@@ -188,8 +187,10 @@ roadmap (non-custodial target architecture, Etherfuse partner API with per-user 
 collateral), team.
 
 ### Security Considerations (draft)
-Testnet prototype, not audited. Share value comes only from NAV, never from a DEX price (thin USTRY/USDC markets caused
-the Feb 2026 YieldBlox exploit). NAV updates are bounded (band, per-day increase cap, drops -> exit-only, 36 h staleness
+Testnet prototype, not audited. Share value comes only from NAV, never from a DEX price (on 22 Feb 2026 a YieldBlox DAO
+lending pool on Blend V2 lost more than $10M after a single trade in the shallow USTRY/USDC market on the Stellar DEX
+pushed the oracle price from about $1.05 to over $100; the Blend contracts worked as designed, the pool priced
+collateral from a market one trade could move; source: BlockSec, https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain). NAV updates are bounded (band, per-day increase cap, drops -> exit-only, 36 h staleness
 blocks deposits/instant exits). Guardian can pause deposits and instant exits, never the queue or claims. Internal
 accounting, virtual shares + dead shares, rounding in the vault's favor. Immutable WASM. Known limitations: single NAV
 source, mocked issuer, unaudited passkey kit, the real USTRY issuer may be able to freeze/claw back.

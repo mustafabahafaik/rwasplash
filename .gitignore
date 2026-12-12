@@ -5,5 +5,6 @@ node_modules/
 .stellar/
 test_snapshots/
 .DS_Store
-.claude/settings.local.json
+.claude/
+PROMPTS.md
 .env.local.bak-*

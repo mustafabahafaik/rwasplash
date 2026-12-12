@@ -53,8 +53,11 @@ Tokenized Treasuries already live on Stellar, but they are not working.
 - **Idle capital.** About $11.9M of USTRY is issued on Stellar. Over 90% of it sits in plain accounts; at most 9.5%
   (~$1.1M) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets (Stellar mainnet
   Horizon, read 2026-12-12). The landing page reads these figures live from Horizon.
-- **Unsafe pricing.** Thin USTRY/USDC markets are easy to move. Thin USTRY/USDC markets caused the February 2026
-  YieldBlox exploit. A savings product must never price shares from a DEX.
+- **Unsafe pricing.** On 22 February 2026 a YieldBlox DAO lending pool on Blend V2 lost more than $10M after a single
+  trade in the shallow USTRY/USDC market on the Stellar DEX pushed the oracle price from about $1.05 to over $100
+  ([BlockSec analysis](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)).
+  The Blend contracts worked as designed; the pool priced collateral from a market that one trade could move.
+  RWASplash never reads a DEX price: shares are priced only from the issuer NAV, and every NAV update is bounded.
 - **Hard onboarding.** A first-time saver needs a wallet, a seed phrase, XLM for fees and a trustline before saving a
   single dollar.
 - **Incentives that attract bots.** Fixed sign-up bonuses pay farms of fake accounts more than real users.
