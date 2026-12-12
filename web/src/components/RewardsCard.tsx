@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Dashboard } from "@/lib/dashboard";
+import { ago, secs, until } from "@/lib/demoClock";
 import { friendlyError } from "@/lib/errors";
 import { fromUnits, spusd, usd } from "@/lib/format";
 import { SHARE_DECIMALS } from "@/lib/config";
@@ -17,7 +18,6 @@ type Props = {
 };
 
 const ZERO = BigInt(0);
-const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /** Reward amounts are spUSD shares: show dollars first, shares second. */
 function Amount({ shares, price, big = false }: { shares: bigint; price: number; big?: boolean }) {
@@ -46,6 +46,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
   const c = data.campaign;
   const r = data.rewards;
   const price = data.sharePrice;
+  const now = secs(data.now);
   const toUsd = (s: bigint) => usd(fromUnits(s, SHARE_DECIMALS) * price);
 
   const campaignState = !c.exists
@@ -105,10 +106,10 @@ export default function RewardsCard({ address, data, onDone }: Props) {
               <Row label="Total budget">
                 <Amount shares={c.budget} price={price} />
               </Row>
-              <Row label={c.active ? "Time left" : "Ended"}>
+              <Row label={c.active ? "Ends" : "Ended"}>
                 <span className="text-right font-mono">
-                  {c.active ? `${c.daysLeft.toFixed(1)} days` : day(c.end)}
-                  {c.active && <span className="block text-xs text-neutral-500">ends {day(c.end)}</span>}
+                  {c.active ? until(secs(c.end), now) : ago(secs(c.end), now)}
+                  <span className="block text-xs text-neutral-500">demo clock</span>
                 </span>
               </Row>
               <Row label="Streamed to savers">
@@ -133,7 +134,11 @@ export default function RewardsCard({ address, data, onDone }: Props) {
             <div className="flex justify-between text-xs text-neutral-400">
               <span>Vesting</span>
               <span>
-                {hasSchedule ? `${pct}% unlocked${r.vestEnd ? ` · fully vested ${day(r.vestEnd)}` : ""}` : "nothing vesting"}
+                {hasSchedule
+                  ? `${pct}% unlocked${
+                      r.vestEnd ? (secs(r.vestEnd) > now ? ` · fully vested ${until(secs(r.vestEnd), now)}` : " · fully vested") : ""
+                    }`
+                  : "nothing vesting"}
               </span>
             </div>
             <div

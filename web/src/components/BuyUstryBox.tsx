@@ -96,7 +96,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
 
   const trust = async () => {
     if (!address || !me || busy) return;
-    setStatus({ kind: "pending", text: "Approve the USTRY trustline in Freighter…" });
+    setStatus({ kind: "pending", text: "Approve the USTRY trustline in Varial (formerly Freighter)…" });
     try {
       await addTrustline(address, me.ustryAsset.code, me.ustryAsset.issuer);
       setStatus({ kind: "success", text: "USTRY trustline added. You can buy now." });
@@ -122,7 +122,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
       {address === undefined ? null : !address ? (
         <div className="flex flex-wrap items-center gap-3">
           <WalletButton address={address} onMessage={setWalletMsg} />
-          <span className="text-sm text-neutral-400">Connect Freighter (Testnet) to buy.</span>
+          <span className="text-sm text-neutral-400">Connect Varial (formerly Freighter) on Testnet to buy.</span>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

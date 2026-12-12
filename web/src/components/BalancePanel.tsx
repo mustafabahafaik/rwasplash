@@ -1,6 +1,7 @@
 "use client";
 
 import type { Dashboard } from "@/lib/dashboard";
+import { ago, secs } from "@/lib/demoClock";
 import { amount, usd } from "@/lib/format";
 
 type Props = { data: Dashboard | null; error: string | null };
@@ -44,7 +45,7 @@ export default function BalancePanel({ data: d, error }: Props) {
         <Card label="USTRY NAV (accepted by the vault)">
           <p className="font-mono text-2xl">${d.nav.toFixed(4)}</p>
           <p className="mt-1 text-xs text-neutral-500">
-            as of {d.navAsOf.toLocaleString("en-US")}
+            updated {ago(secs(d.navAsOf), secs(d.now))} (demo clock)
             {!d.navFresh && <span className="ml-2 text-amber-400">stale: deposits and instant exits paused</span>}
           </p>
         </Card>

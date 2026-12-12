@@ -138,7 +138,7 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
 
 ## Web app (web/)
 - `/` landing: DONE (dead capital meter, live from mainnet Horizon with snapshot fallback, + live NAV).
-- `/app`: connect wallet (Stellar Wallets Kit, Freighter first), balances in $, deposit, instant withdraw (show
+- `/app`: connect wallet (Stellar Wallets Kit, Varial first: Freighter was renamed Varial on 2026-10-29; UI says "Varial (formerly Freighter)"), balances in $, deposit, instant withdraw (show
   remaining cap today), queue withdraw, rewards + vesting bar.
 - Demo controls (server-side Next.js route handlers, secrets only in `.env.local`):
   "+7 days" / "+30 days" -> `mock_etherfuse.demo_advance` then `vault.sync_nav`;

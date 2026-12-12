@@ -57,7 +57,7 @@ export default function UsageDashboard() {
     : !c.exists
       ? "No campaign yet"
       : c.active
-        ? `Active · ${c.daysLeft.toFixed(1)} days left`
+        ? `Active · ${c.daysLeft.toFixed(1)} days left (demo clock)`
         : c.closed
           ? "Closed"
           : "Ended, waiting to be closed";

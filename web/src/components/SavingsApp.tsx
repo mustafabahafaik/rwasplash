@@ -41,7 +41,7 @@ export default function SavingsApp() {
         <section className="rounded-xl border border-neutral-800 p-8 text-center">
           <p className="text-lg font-medium">Connect your wallet</p>
           <p className="mt-2 text-sm text-neutral-400">
-            Use Freighter on Testnet to see your balances and get test USDC.
+            Use Varial (formerly Freighter) on Testnet to see your balances and get test USDC.
           </p>
         </section>
       ) : (

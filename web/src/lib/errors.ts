@@ -127,11 +127,11 @@ export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
 
   if ((e instanceof WalletError && e.code === -4) || name === "UserRejectedError" || /reject|declin|denied|cancel/i.test(msg)) {
-    return "You cancelled the request in Freighter.";
+    return "You cancelled the request in Varial (formerly Freighter).";
   }
-  if (/not on Testnet/i.test(msg)) return "Freighter is not on Testnet. Switch the network in Freighter to Testnet.";
-  if (/Freighter not found|not connected|not installed/i.test(msg)) {
-    return "Freighter is not available. Unlock or install the extension and try again.";
+  if (/not on Testnet/i.test(msg)) return "Varial (formerly Freighter) is not on Testnet. Switch the network in Varial to Testnet.";
+  if (/wallet not found|Freighter not found|not connected|not installed/i.test(msg)) {
+    return "Varial (formerly Freighter) is not available. Unlock or install the extension and try again.";
   }
   if (name === "TransactionStillPendingError") {
     return "The transaction is still pending. Check the explorer in a minute; your balances refresh automatically.";

@@ -14,7 +14,7 @@ const MIN_DEPOSIT = BigInt(SCALE); // 1 USDC, as in the vault config
 
 export const STEP_TEXT: Record<TxStep, string> = {
   build: "Preparing the transaction…",
-  sign: "Confirm the transaction in Freighter…",
+  sign: "Confirm the transaction in Varial (formerly Freighter)…",
   submit: "Submitted. Waiting for confirmation…",
 };
 

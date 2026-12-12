@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DECIMALS } from "@/lib/config";
 import type { Dashboard, QueueRequest } from "@/lib/dashboard";
+import { ago, secs } from "@/lib/demoClock";
 import type { RequestStatusTag } from "@/lib/contracts";
 import { friendlyError } from "@/lib/errors";
 import { fromUnits, parseUnits, spusd, unitsToInput, usd } from "@/lib/format";
@@ -203,9 +204,8 @@ export default function QueueForm({ address, data, onDone }: Props) {
                   {r.status === "Pending" ? `up to ${dollars(r.valueAtRequest)}` : dollars(r.payout)}
                 </span>
                 <span className={`rounded border px-1.5 py-0.5 text-xs ${STATUS_STYLE[r.status]}`}>{r.status}</span>
-                <span className="hidden text-xs text-neutral-500 sm:inline" title="Requested at (vault clock)">
-                  {r.requestedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}{" "}
-                  {r.requestedAt.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
+                <span className="hidden text-xs text-neutral-500 sm:inline" title="Requested (demo clock)">
+                  {data ? ago(secs(r.requestedAt), secs(data.now)) : ""}
                 </span>
                 {r.status === "Settled" && (
                   <button

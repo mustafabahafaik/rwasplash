@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { config } from "@/lib/config";
+import { ago, demoNow, secs } from "@/lib/demoClock";
 import { getNav, type Nav } from "@/lib/stellar";
 
 export default function NavTicker() {
-  const [nav, setNav] = useState<Nav | null>(null);
+  const [nav, setNav] = useState<(Nav & { now: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -13,9 +14,9 @@ export default function NavTicker() {
     let alive = true;
     const load = async () => {
       try {
-        const n = await getNav();
+        const [n, now] = await Promise.all([getNav(), demoNow()]);
         if (alive) {
-          setNav(n);
+          setNav({ ...n, now });
           setError(null);
         }
       } catch (e) {
@@ -40,7 +41,7 @@ export default function NavTicker() {
     <div className="flex items-baseline gap-3">
       <span className="text-sm text-neutral-400">USTRY NAV (testnet)</span>
       <span className="font-mono text-2xl">${nav.nav.toFixed(4)}</span>
-      <span className="text-xs text-neutral-500">as of {nav.asOf.toLocaleString()}</span>
+      <span className="text-xs text-neutral-500">updated {ago(secs(nav.asOf), nav.now)} (demo clock)</span>
     </div>
   );
 }

@@ -97,7 +97,7 @@ export async function connectWallet(): Promise<{ address: string; warning?: stri
   } catch (e) {
     const msg = errorMessage(e);
     if (/not connected|not installed|not available/i.test(msg)) {
-      throw new Error("Freighter not found. Install the Freighter extension, then try again.");
+      throw new Error("Varial (formerly Freighter) wallet not found. Install the Varial extension, then try again.");
     }
     throw new Error(msg);
   }
@@ -122,7 +122,7 @@ export async function networkWarning(): Promise<string | undefined> {
     kit.setWallet(walletId);
     const { networkPassphrase } = await kit.getNetwork();
     if (networkPassphrase !== config.networkPassphrase) {
-      return "Freighter is not on Testnet. Switch the network in Freighter to Testnet.";
+      return "Varial (formerly Freighter) is not on Testnet. Switch the network in Varial to Testnet.";
     }
   } catch {
     // Freighter locked or missing: signing will report it.

@@ -57,7 +57,7 @@ export async function getTestUsdc(address: string, onStep: (step: string) => voi
 
   if (reply.status === "need_trustline") {
     onStep(
-      `${reply.funded ? "Account funded with test XLM. " : ""}Approve the USDC trustline in Freighter…`,
+      `${reply.funded ? "Account funded with test XLM. " : ""}Approve the USDC trustline in Varial (formerly Freighter)…`,
     );
     await addTrustline(address, reply.code, reply.issuer);
     onStep("Trustline added. Minting 1,000 test USDC…");
