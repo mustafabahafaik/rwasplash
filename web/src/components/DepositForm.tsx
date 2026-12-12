@@ -9,7 +9,7 @@ import { deposit, previewDeposit, withSlippage, type TxStep } from "@/lib/vaultT
 import { usePreview } from "@/hooks/usePreview";
 import TxStatus, { type Status } from "./TxStatus";
 import type { SessionTx } from "./RecentTxs";
-import { walletName } from "@/lib/wallet";
+import { usingPasskey, walletName } from "@/lib/wallet";
 
 const MIN_DEPOSIT = BigInt(SCALE); // 1 USDC, as in the vault config
 
@@ -17,7 +17,9 @@ export const STEP_TEXT: Record<TxStep, string> = {
   build: "Preparing the transaction…",
   // A getter: the name of the wallet connected right now.
   get sign() {
-    return `Confirm the transaction in ${walletName()}…`;
+    return usingPasskey()
+      ? "Confirm with your passkey (no fee: the relayer pays)…"
+      : `Confirm the transaction in ${walletName()}…`;
   },
   submit: "Submitted. Waiting for confirmation…",
 };

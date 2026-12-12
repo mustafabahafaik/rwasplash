@@ -6,6 +6,9 @@
 // The kit touches `window`/`localStorage` at import time, so it is loaded
 // lazily, never during server rendering.
 
+import { PASSKEY_WALLET_ID } from "./passkeyConfig";
+import { disconnectPasskey } from "./passkey";
+
 type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
 
 /**
@@ -122,6 +125,7 @@ export function subscribeAddress(listener: () => void) {
 /** Display name of a wallet id ("Varial (formerly Freighter)", "Albedo", ...); the stored wallet by default. */
 export function walletName(id: string | null = getStoredWalletId()): string {
   if (!id) return "your wallet";
+  if (id === PASSKEY_WALLET_ID) return "your passkey";
   return WALLETS.find((w) => w.id === id)?.name ?? id;
 }
 
@@ -189,8 +193,20 @@ export async function connectWallet(): Promise<{ address: string; walletId: stri
   return { address, walletId, warning: await networkWarning() };
 }
 
+/** A passkey smart account (C address) is now the connected account. */
+export function rememberPasskey(address: string) {
+  setStored(address, PASSKEY_WALLET_ID);
+}
+
+export const usingPasskey = () => getStoredWalletId() === PASSKEY_WALLET_ID;
+
 export async function disconnectWallet() {
+  const wasPasskey = usingPasskey();
   setStored(null, null);
+  if (wasPasskey) {
+    await disconnectPasskey();
+    return;
+  }
   try {
     const { kit } = await loadKit();
     await kit.disconnect();
@@ -206,6 +222,7 @@ export async function disconnectWallet() {
  * always asked to sign for Testnet instead.
  */
 export async function networkWarning(): Promise<string | undefined> {
+  if (usingPasskey()) return undefined; // the passkey kit is built for Testnet only
   try {
     const { kit, id, testnet } = await kitForStoredWallet();
     if (!REPORTS_NETWORK.has(id)) return undefined;

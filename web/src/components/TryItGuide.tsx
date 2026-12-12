@@ -25,7 +25,7 @@ export type GuideSignals = {
 const STEPS: { key: keyof GuideSignals; text: string; target: string[] }[] = [
   {
     key: "connected",
-    text: "Connect a wallet set to Testnet",
+    text: "Connect a wallet set to Testnet, or “Continue with passkey” (no wallet, no XLM)",
     target: ["connect-wallet", "top"],
   },
   {

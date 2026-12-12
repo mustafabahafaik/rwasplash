@@ -11,14 +11,14 @@ Runs on Stellar **testnet** with mock USDC and mock USTRY: no real money, test f
 > extension needed), LOBSTR, Hana, Rabet; set the wallet to Testnet. The demo clock can run months ahead of
 > real time, so the site shows NAV, queue, campaign and vesting times relative to the demo clock.
 
-About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts. Only about $1.1M (9.5%) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets, so the share actually at work in Stellar DeFi is at most that (Stellar mainnet Horizon, 2026-12-12). RWASplash is a savings vault plus a distribution layer: users deposit USDC with a passkey (no XLM, no seed phrase), earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
+About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts. Only about $1.1M (9.5%) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets, so the share actually at work in Stellar DeFi is at most that (Stellar mainnet Horizon, 2026-12-12). RWASplash is a savings vault plus a distribution layer: users deposit USDC with a passkey (no wallet, no XLM, no seed phrase; every fee, exits included, is sponsored through OpenZeppelin Channels) or with any Stellar wallet, earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
 
 ## Status
 
 | Day | Milestone | State |
 |---|---|---|
 | 1 (Dec 8) | Repo, MockEtherfuse contract + tests, mock USDC/USTRY on testnet, landing page with dead-capital meter and live NAV | ✅ in progress |
-| 2 (Dec 9) | Gate: passkey wallet + OpenZeppelin Channels relayer, one sponsored call | ⏳ |
+| 2 (Dec 9) | Gate: passkey wallet + OpenZeppelin Channels relayer, one sponsored call | ✅ Dec 12: deposit, exits, queue and rewards all fee-sponsored |
 | 3-5 | Vault: deposit, NAV guards, instant exit, demo clock | ⏳ |
 | 6-8 | Queue, rewards + vesting, `buy_ustry`; end-to-end flow tested on Dec 15 | ⏳ |
 
@@ -98,6 +98,34 @@ Judges may open the demo days after the last deploy. This keeps it working on it
   contract TTLs. `"ok": false` (HTTP 503) when the NAV is over 30 h old, the vault is paused or exit-only, a service
   account has under 100 XLM, or a TTL has under 7 days left.
 
+## Passkey accounts (no wallet, no XLM)
+
+On `/app`, **Continue with passkey (no wallet, no XLM)** creates a passkey (Windows Hello, Touch ID, Android, a
+security key) and deploys an OpenZeppelin smart account for it: a `C...` address whose only signer is that passkey.
+The next visit reconnects with the same passkey. Built with
+[Smart Account Kit](https://www.npmjs.com/package/smart-account-kit) (OpenZeppelin `stellar-accounts` v0.8.0 account
+WASM and the shared WebAuthn verifier on testnet) and
+[OpenZeppelin Relayer Channels](https://www.npmjs.com/package/@openzeppelin/relayer-plugin-channels). The vault
+contracts did not change: they call `user.require_auth()`, which a smart account satisfies with a passkey signature.
+
+- **No XLM, ever.** The browser signs only the authorization entries; it posts `{ func, auth }` to our `/api/relay`,
+  which submits through Channels (testnet), and Channels pays the fee. Deposits, instant withdraw, queue
+  request/process/claim, `claim_rewards` and `release` all go this way, so a user can always get their money out.
+- **What the relayer will sponsor** (anything else gets 403): calls to *our vault* whose auth entries are all
+  `C...` smart-account credentials rooted in that same vault call, and the creation of a smart account from the
+  OpenZeppelin account WASM above. Signed envelopes and source-account auth are refused. Rate limit: one call per
+  smart account per 20 s (account creation: one per 20 s in total).
+- **Get test USDC** mints straight to a `C...` address: contracts need no trustline and no friendbot.
+- **Setup:** put a Channels testnet key in `web/.env.local` (and in Vercel) as `CHANNELS_API_KEY` (server only, never
+  `NEXT_PUBLIC_`); get one from `https://channels.openzeppelin.com/testnet/gen`.
+- **Test:** `cd web; node scripts/passkey-e2e.mjs [http://localhost:3000] [--all]` runs the whole path against a
+  running server with a software P-256 authenticator in place of Windows Hello: new smart account, test USDC,
+  deposit 100, instant withdraw 10 (`--all`: also queue request, process, claim, `claim_rewards`, `release`), each
+  with an explorer link. Last run: 9/9 on testnet.
+- **Limits:** a passkey belongs to one domain, so one made on `localhost` does not work on `rwasplash.vercel.app`.
+  Smart Account Kit and the account contracts are unaudited; on mainnet the sponsor would need abuse controls
+  beyond a rate limit.
+
 ## What is mocked (testnet)
 
 - **USDC and USTRY** are our own testnet assets.
@@ -107,7 +135,7 @@ Judges may open the demo days after the last deploy. This keeps it working on it
 
 ## Built with
 
-Soroban (Rust, soroban-sdk), Stellar Asset Contracts, stellar-cli, @stellar/stellar-sdk, Next.js. Planned: OpenZeppelin Stellar Contracts (vault, access control, pausable), passkey smart accounts, OpenZeppelin Channels relayer, CoinFabrik Scout.
+Soroban (Rust, soroban-sdk), Stellar Asset Contracts, stellar-cli, @stellar/stellar-sdk, Next.js, Stellar Wallets Kit, Smart Account Kit (OpenZeppelin smart accounts + passkeys), OpenZeppelin Relayer Channels (fee sponsorship). Planned: OpenZeppelin Stellar Contracts (vault, access control, pausable), CoinFabrik Scout.
 
 ## Security Considerations / Compliance & Assumptions
 
