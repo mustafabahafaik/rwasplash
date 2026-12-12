@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { config } from "@/lib/config";
 import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
 import { useDashboard } from "@/hooks/useDashboard";
+import { REFRESHING_NAV, useNavKeepalive } from "@/hooks/useNavKeepalive";
 import WalletButton from "./WalletButton";
 import SiteHeader from "./SiteHeader";
 import BalancePanel from "./BalancePanel";
@@ -159,6 +160,11 @@ function Connected({
   onDemoDone,
 }: ConnectedProps) {
   const { data, error } = useDashboard(address, refreshKey);
+  const refreshing = useNavKeepalive(
+    data ? Math.floor(data.navAsOf.getTime() / 1000) : undefined,
+    data ? Math.floor(data.now.getTime() / 1000) : undefined,
+    () => onTx(),
+  );
   return (
     <>
       <TryItGuide signals={guideSignals(address, data, txs, demo)} />
@@ -166,6 +172,11 @@ function Connected({
       <div id="get-test-usdc" className="scroll-mt-6">
         <GetTestUsdc address={address} onDone={onTx} />
       </div>
+      {refreshing && (
+        <p className="text-xs text-amber-400" role="status">
+          {REFRESHING_NAV}
+        </p>
+      )}
       <BalancePanel data={data} error={error} />
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <div id="deposit" className="min-w-0 scroll-mt-6">

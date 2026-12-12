@@ -15,7 +15,7 @@ import { friendlyError } from "@/lib/errors";
 import { usd } from "@/lib/format";
 import { explorerTx } from "./TxStatus";
 
-type Action = "+7" | "+30" | "attack" | "reset" | "fund" | "close";
+type Action = "+1" | "+7" | "+30" | "attack" | "reset" | "fund" | "close";
 
 type Shown =
   | { kind: "advance"; r: AdvanceResult }
@@ -113,8 +113,8 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
     setBusy(action);
     setShown(null);
     try {
-      if (action === "+7" || action === "+30") {
-        const r = await post<AdvanceResult>("/api/demo/advance", { days: action === "+7" ? 7 : 30 });
+      if (action === "+1" || action === "+7" || action === "+30") {
+        const r = await post<AdvanceResult>("/api/demo/advance", { days: Number(action.slice(1)) });
         setShown({ kind: "advance", r });
         onDone?.({ kind: "advance", days: r.days });
       } else if (action === "attack") {
@@ -166,6 +166,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
+        {button("+1", "+1 day")}
         {button("+7", "+7 days")}
         {button("+30", "+30 days")}
         {button("attack", "Simulate NAV attack", true)}
@@ -196,7 +197,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
               shown.r.sync.result === "Accepted" ? "border-emerald-900 text-emerald-300" : "border-amber-900 text-amber-300"
             }`}
           >
-            +{shown.r.days} days: NAV {nav(shown.r.before)} → {nav(shown.r.after)}{" "}
+            +{shown.r.days} {shown.r.days === 1 ? "day" : "days"}: NAV {nav(shown.r.before)} → {nav(shown.r.after)}{" "}
             {shown.r.sync.result === "Accepted"
               ? "(accepted by the vault)"
               : `(vault answered ${shown.r.sync.result}${shown.r.sync.reason ? `: ${REASONS[shown.r.sync.reason]}` : ""})`}

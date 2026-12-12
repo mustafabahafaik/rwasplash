@@ -4,10 +4,13 @@ import { useEffect, useState } from "react";
 import { config } from "@/lib/config";
 import { ago, demoNow, secs } from "@/lib/demoClock";
 import { getNav, type Nav } from "@/lib/stellar";
+import { REFRESHING_NAV, useNavKeepalive } from "@/hooks/useNavKeepalive";
 
 export default function NavTicker() {
   const [nav, setNav] = useState<(Nav & { now: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const refreshing = useNavKeepalive(nav ? secs(nav.asOf) : undefined, nav?.now, () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     if (!config.contracts.etherfuse) return;
@@ -29,7 +32,7 @@ export default function NavTicker() {
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [reloadKey]);
 
   if (!config.contracts.etherfuse) {
     return <p className="text-sm text-neutral-500">Contracts not deployed yet: run scripts/deploy-testnet.sh</p>;
@@ -42,6 +45,7 @@ export default function NavTicker() {
       <span className="text-sm text-neutral-400">USTRY NAV (testnet)</span>
       <span className="font-mono text-2xl">${nav.nav.toFixed(4)}</span>
       <span className="text-xs text-neutral-500">updated {ago(secs(nav.asOf), nav.now)} (demo clock)</span>
+      {refreshing && <span className="text-xs text-amber-400">{REFRESHING_NAV}</span>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { ago } from "@/lib/demoClock";
 import { friendlyError } from "@/lib/errors";
 import { usd } from "@/lib/format";
 import { loadPublicVault, type PublicVault } from "@/lib/publicVault";
+import { REFRESHING_NAV, useNavKeepalive } from "@/hooks/useNavKeepalive";
 
 const REFRESH_MS = 15_000;
 
@@ -21,6 +22,8 @@ function Card({ label, children }: { label: string; children: React.ReactNode })
 export default function PublicVaultPanel({ refreshKey }: { refreshKey: number }) {
   const [v, setV] = useState<PublicVault | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const refreshing = useNavKeepalive(v?.navAsOf, v?.now, () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     let alive = true;
@@ -41,7 +44,7 @@ export default function PublicVaultPanel({ refreshKey }: { refreshKey: number })
       alive = false;
       clearInterval(t);
     };
-  }, [refreshKey]);
+  }, [refreshKey, reloadKey]);
 
   return (
     <section className="flex flex-col gap-3" aria-label="Vault on testnet">
@@ -57,6 +60,7 @@ export default function PublicVaultPanel({ refreshKey }: { refreshKey: number })
             <p className="mt-1 text-xs text-neutral-500">
               updated {ago(v.navAsOf, v.now)} (demo clock)
               {!v.navFresh && <span className="ml-1 text-amber-400">· stale</span>}
+              {refreshing && <span className="ml-1 text-amber-400">· {REFRESHING_NAV}</span>}
             </p>
           )}
         </Card>

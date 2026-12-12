@@ -79,6 +79,25 @@ powershell -ExecutionPolicy Bypass -File scripts\e2e-testnet.ps1
 
 Each run moves the shared demo clock forward 60 days. Exit code 0 means every step passed.
 
+## Keeping the demo alive
+
+Judges may open the demo days after the last deploy. This keeps it working on its own:
+
+- **NAV keepalive** (`/api/keepalive`, GET or POST, no auth): reads the vault first and does nothing while the
+  accepted NAV is under 12 h old. Older than that, the nav-updater re-posts the accepted NAV (same value, new date)
+  and the vault runs `sync_nav`, so it never reaches the 36 h staleness that closes deposits and instant exits.
+  Rate limited; a parallel call that loses the race still counts as a success.
+- **Lazy trigger**: `/` and `/app` call the keepalive once per browser session when they see a NAV 12 h or older,
+  showing "Refreshing NAV…", then reload.
+- **Daily cron**: `web/vercel.json` calls `/api/keepalive` every day at 06:00 UTC (the Hobby plan allows one run a day).
+- **TTL**: `scripts\extend-ttl.ps1` extends the vault, MockEtherfuse, USDC and USTRY instances and the vault and
+  mock WASM code by 60 days (capped at the network's `max_entry_ttl`, ~180 days on testnet). `fresh-deploy.ps1`
+  runs it at the end. The contracts extend entries they touch to 30 days themselves.
+- **Health**: `GET /api/health` (read-only, public addresses only) shows NAV and its age, mode, paused, buffer,
+  instant-exit capacity left today, the campaign, the demo-clock offset, the XLM of the service accounts and the
+  contract TTLs. `"ok": false` (HTTP 503) when the NAV is over 30 h old, the vault is paused or exit-only, a service
+  account has under 100 XLM, or a TTL has under 7 days left.
+
 ## What is mocked (testnet)
 
 - **USDC and USTRY** are our own testnet assets.

@@ -9,6 +9,9 @@ import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { config } from "./config";
 import { WalletError, walletName } from "./wallet";
 
+/** What to do when an instant exit hits a daily cap (the limits reset each demo-clock day). */
+export const CAP_HINT = "Try a smaller amount, use the queue instead, or press “+1 day” in the demo panel.";
+
 export const VAULT_ERRORS: Record<number, string> = {
   1: "The amount is too large for the vault to process.", // MathOverflow
   2: "Enter an amount greater than zero.", // InvalidAmount
@@ -18,8 +21,8 @@ export const VAULT_ERRORS: Record<number, string> = {
   6: "The price moved while you were confirming (more than 0.5%). Check the new preview and try again.", // Slippage
   7: "This amount is too small to process. Try a larger amount.", // ZeroOutput
   8: "The first deposit into the vault must be larger. Try a bigger amount.", // DepositTooSmall
-  9: "Exceeds today's instant limit for the whole vault. Try a smaller amount or come back tomorrow.", // DailyCapExceeded
-  10: "Exceeds today's instant limit for your account. Try a smaller amount or come back tomorrow.", // UserCapExceeded
+  9: `Exceeds today's instant limit for the whole vault. ${CAP_HINT}`, // DailyCapExceeded
+  10: `Exceeds today's instant limit for your account. ${CAP_HINT}`, // UserCapExceeded
   11: "The vault's cash buffer cannot pay this instantly right now. Try a smaller amount.", // UseQueue
   12: "The vault is misconfigured (oracle mismatch). Please contact the team.", // OracleMismatch
   13: "The T-bill price is outside the allowed range. Please try again later.", // NavOutOfBand

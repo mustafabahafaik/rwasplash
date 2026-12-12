@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { DECIMALS } from "@/lib/config";
 import type { Dashboard } from "@/lib/dashboard";
-import { friendlyError } from "@/lib/errors";
+import { CAP_HINT, friendlyError } from "@/lib/errors";
 import { amount, fromUnits, parseUnits, unitsToInput, usd } from "@/lib/format";
 import { previewWithdraw, sharesForAmount, withdrawInstant, withSlippage } from "@/lib/vaultTx";
 import { usePreview } from "@/hooks/usePreview";
@@ -41,7 +41,8 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
   else if (data && !data.navFresh) problem = "NAV is stale. Instant withdrawals are paused until the price is updated.";
   else if (input.trim() !== "" && dollars === null) problem = "Enter a valid amount (up to 7 decimals).";
   else if (dollars !== null && dollars > owned) problem = "Exceeds your savings balance.";
-  else if (overLimit) problem = `Exceeds today's instant limit. You can withdraw up to ${usd(fromUnits(left, DECIMALS))} today.`;
+  else if (overLimit)
+    problem = `Exceeds today's instant limit: ${usd(fromUnits(left, DECIMALS))} left for you today. ${CAP_HINT}`;
   else if (shares === BigInt(0) && dollars !== null && dollars > BigInt(0)) problem = "This amount is too small to process.";
   else if (preview.error) problem = preview.error;
 

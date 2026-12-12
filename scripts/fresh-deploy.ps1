@@ -9,13 +9,15 @@
 #      demo-user keys, new mock USDC / USTRY asset contracts, new MockEtherfuse
 #      (NAV 1.07, demo clock +0)
 #   3. scripts\deploy-vault.ps1 -Fresh   : trustlines for the kept identities,
-#      new vault, 10,000 USDC seed, outside-buyer ready for buy_ustry
+#      new vault, 50,000 USDC seed (daily instant-exit cap 2 % = ~1,000 USDC,
+#      ~250 per user, enough for several judges), outside-buyer ready for buy_ustry
 #   4. scripts\refresh-nav.ps1           : NAV stamped now, vault sync_nav
 #   5. sponsor opens a 1,000 USDC, 30-day reward campaign (fund_epoch)
 #   6. writes the public ids to deployments\testnet.json (no secrets)
 #   7. smoke test that does NOT move the clock: demo clock +0, mode Normal,
 #      demo-user deposits 10 USDC and withdraws 1 USDC instantly
 #   8. prints the NAMES (never the values) of web\.env.local keys that changed
+#   9. scripts\extend-ttl.ps1            : contract instances and code live 60 days
 #
 # The old contracts stay on testnet; nothing points at them any more.
 # Do not run scripts\e2e-testnet.ps1 after this before the video: it moves
@@ -25,6 +27,7 @@ $Net  = "testnet"
 $Root = Split-Path -Parent $PSScriptRoot
 $EnvFile = Join-Path $Root "web\.env.local"
 $Unit = [int64]10000000   # 7 decimals
+$SeedUsdc = 50000
 $Inv  = [System.Globalization.CultureInfo]::InvariantCulture
 
 function Stop-Deploy($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
@@ -71,7 +74,7 @@ function Write-Result($name, [bool]$pass, $detail) {
 }
 
 # ------------------------------------------------------------------
-Write-Step "1/8 back up web\.env.local"
+Write-Step "1/9 back up web\.env.local"
 $Before = Read-EnvMap $EnvFile
 if (Test-Path $EnvFile) {
     $Stamp = (Get-Date).ToString("yyyyMMdd-HHmmss", $Inv)
@@ -83,13 +86,13 @@ if (Test-Path $EnvFile) {
 }
 
 # ------------------------------------------------------------------
-Write-Step "2/8 mock USDC, mock USTRY and MockEtherfuse (-Fresh)"
+Write-Step "2/9 mock USDC, mock USTRY and MockEtherfuse (-Fresh)"
 Invoke-Script "deploy-testnet.ps1" @("-Fresh")
 
-Write-Step "3/8 vault with 10,000 USDC seed (-Fresh)"
-Invoke-Script "deploy-vault.ps1" @("-Fresh", "-SeedUsdc", "10000")
+Write-Step "3/9 vault with $SeedUsdc USDC seed (-Fresh)"
+Invoke-Script "deploy-vault.ps1" @("-Fresh", "-SeedUsdc", "$SeedUsdc")
 
-Write-Step "4/8 NAV refresh"
+Write-Step "4/9 NAV refresh"
 Invoke-Script "refresh-nav.ps1" @()
 
 # ------------------------------------------------------------------
@@ -102,7 +105,7 @@ foreach ($v in @($VaultId, $EfId, $UsdcId, $UstryId)) {
     if (-not $v -or $v -cnotmatch '^C[A-Z2-7]{55}$') { Stop-Deploy "web\.env.local is missing a contract id after the deploy" }
 }
 
-Write-Step "5/8 sponsor opens a 1,000 USDC, 30-day reward campaign"
+Write-Step "5/9 sponsor opens a 1,000 USDC, 30-day reward campaign"
 $Sponsor = Get-Address "sponsor"
 $Budget  = 1000 * $Unit
 & stellar contract invoke --id $UsdcId --source usdc-issuer --network $Net '--' mint --to $Sponsor --amount $Budget
@@ -112,7 +115,7 @@ Assert-Exit "fund_epoch failed"
 Write-Host "-> reward_info: $(Invoke-Contract $VaultId 'sponsor' @('reward_info'))"
 
 # ------------------------------------------------------------------
-Write-Step "6/8 deployments\testnet.json (public ids only)"
+Write-Step "6/9 deployments\testnet.json (public ids only)"
 $DeployDir = Join-Path $Root "deployments"
 if (-not (Test-Path $DeployDir)) { New-Item -ItemType Directory -Path $DeployDir | Out-Null }
 $Info = [ordered]@{
@@ -130,7 +133,7 @@ $Info | ConvertTo-Json | Set-Content -Path $JsonFile -Encoding ascii
 Write-Host "-> $JsonFile"
 
 # ------------------------------------------------------------------
-Write-Step "7/8 smoke test (does not move the clock)"
+Write-Step "7/9 smoke test (does not move the clock)"
 $DemoUser = Get-Address "demo-user"
 
 # Demo clock: MockEtherfuse.now() is ledger time + demo offset; the ledger
@@ -163,7 +166,7 @@ if ($WOk) { $Usdc = ([decimal]$Out / $Unit).ToString("0.0000000", $Inv) }
 Write-Result "instant withdraw 1 USDC" $WOk "shares=$One usdc_out=$Usdc"
 
 # ------------------------------------------------------------------
-Write-Step "8/8 web\.env.local keys whose value changed (names only)"
+Write-Step "8/9 web\.env.local keys whose value changed (names only)"
 $Changed = New-Object System.Collections.Generic.List[string]
 foreach ($k in (@($Before.Keys) + @($After.Keys))) {
     if ($Changed.Contains($k)) { continue }
@@ -172,9 +175,14 @@ foreach ($k in (@($Before.Keys) + @($After.Keys))) {
 if ($Changed.Count -eq 0) { Write-Host "-> none" } else { $Changed | ForEach-Object { Write-Host "-> $_" } }
 Write-Host "Copy the new values from web\.env.local into Vercel and redeploy (NEXT_PUBLIC_* are build-time)." -ForegroundColor Yellow
 
+# ------------------------------------------------------------------
+Write-Step "9/9 extend contract TTLs (60 days)"
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "extend-ttl.ps1")
+Write-Result "extend TTL" ($LASTEXITCODE -eq 0) ""
+
 Write-Host ""
 $Failed = @($script:Results | Where-Object { -not $_.Pass })
-Write-Host ("Smoke test: {0}/{1} passed" -f ($script:Results.Count - $Failed.Count), $script:Results.Count)
+Write-Host ("Checks: {0}/{1} passed" -f ($script:Results.Count - $Failed.Count), $script:Results.Count)
 Write-Host "Vault $VaultId"
 Write-Host "https://stellar.expert/explorer/testnet/contract/$VaultId"
 if ($Failed.Count -gt 0) { exit 1 }

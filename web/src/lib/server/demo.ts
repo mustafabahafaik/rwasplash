@@ -35,9 +35,9 @@ export class DemoFailure extends Error {
   }
 }
 
-type SecretName = "DEMO_ADMIN_SECRET" | "NAV_UPDATER_SECRET" | "SPONSOR_SECRET" | "USDC_ISSUER_SECRET";
+export type SecretName = "DEMO_ADMIN_SECRET" | "NAV_UPDATER_SECRET" | "SPONSOR_SECRET" | "USDC_ISSUER_SECRET";
 
-function keypair(envName: SecretName): Keypair {
+export function keypair(envName: SecretName): Keypair {
   const secret = process.env[envName];
   if (!secret) throw new DemoFailure(500, `Demo is not configured: ${envName} is missing in web/.env.local.`);
   try {
@@ -47,7 +47,7 @@ function keypair(envName: SecretName): Keypair {
   }
 }
 
-function signer(envName: SecretName): SignerOptions {
+export function signer(envName: SecretName): SignerOptions {
   const kp = keypair(envName);
   return { publicKey: kp.publicKey(), ...contract.basicNodeSigner(kp, config.networkPassphrase) };
 }
@@ -74,7 +74,7 @@ export async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 
 type Sent<T> = { tx: DemoTx; result: T; response?: rpc.Api.GetTransactionResponse };
 
-async function send<T>(label: string, txPromise: Promise<contract.AssembledTransaction<T>>): Promise<Sent<T>> {
+export async function send<T>(label: string, txPromise: Promise<contract.AssembledTransaction<T>>): Promise<Sent<T>> {
   const tx = await txPromise;
   if (tx.simulation && rpc.Api.isSimulationError(tx.simulation)) {
     console.error(`demo ${label}: simulation failed`, tx.simulation.error);
@@ -124,7 +124,7 @@ async function navInfo() {
  * A timestamp on the oracle clock that is newer than `after`: set_nav needs
  * as_of > the last as_of and <= now, so wait for the next ledger if needed.
  */
-async function freshAsOf(after: bigint): Promise<bigint> {
+export async function freshAsOf(after: bigint): Promise<bigint> {
   const ef = await etherfuseClient();
   for (let i = 0; i < 15; i++) {
     const now = await view(ef.now());
