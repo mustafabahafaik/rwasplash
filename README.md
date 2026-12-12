@@ -1,66 +1,288 @@
-# RWASplash: sponsor-funded savings campaigns for tokenized US Treasuries on Stellar
+<div align="center">
 
-**Live demo:** https://rwasplash.vercel.app (Stellar Testnet — any Stellar wallet set to Testnet: Varial (formerly Freighter), xBull, Albedo, LOBSTR…)
+# RWASplash
 
-> Build Your Bridge hackathon (Rise In × Stellar Chile × Stellar Türkiye) · DeFi & Savings track · **testnet prototype, not audited**
+**Put idle tokenized Treasuries to work on Stellar.**
 
-Runs on Stellar **testnet** with mock USDC and mock USTRY: no real money, test funds only.
+A NAV-priced savings vault for tokenized US T-bills, with instant exits, a fair withdrawal queue
+and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wallet, no XLM, no seed phrase.
 
-> New wallet-connected sites can be flagged by wallet security scanners; this is a testnet-only demo with test funds.
-> Wallets (Stellar Wallets Kit picker): Varial (formerly Freighter, renamed on 2026-10-29), xBull, Albedo (web wallet, no
-> extension needed), LOBSTR, Hana, Rabet; set the wallet to Testnet. The demo clock can run months ahead of
-> real time, so the site shows NAV, queue, campaign and vesting times relative to the demo clock.
+[![CI](https://github.com/mustafabahafaik/rwasplash/actions/workflows/ci.yml/badge.svg)](https://github.com/mustafabahafaik/rwasplash/actions/workflows/ci.yml)
+![Network](https://img.shields.io/badge/network-Stellar%20testnet-7D00FF)
+![Contracts](https://img.shields.io/badge/contracts-Soroban%20%28Rust%29-orange)
+![Tests](https://img.shields.io/badge/contract%20tests-60%20passing-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts. Only about $1.1M (9.5%) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets, so the share actually at work in Stellar DeFi is at most that (Stellar mainnet Horizon, 2026-12-12). RWASplash is a savings vault plus a distribution layer: users deposit USDC with a passkey (no wallet, no XLM, no seed phrase; every fee, exits included, is sponsored through OpenZeppelin Channels) or with any Stellar wallet, earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded, vesting rewards for keeping savings over time.
+**[Live demo](https://rwasplash.vercel.app)** · **3-min video (coming soon)** <!-- VIDEO_LINK --> · **[How it works](#how-it-works)** · **[Contracts](#deployed-contracts)**
 
-## Status
+</div>
 
-| Day | Milestone | State |
+![RWASplash savings app](docs/assets/app.png)
+
+> [!WARNING]
+> Hackathon prototype on Stellar **testnet**. Test assets only, no real funds, not audited.
+
+## TL;DR
+
+| | |
+|---|---|
+| **Problem** | About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts (Stellar mainnet Horizon, 2026-12-12). |
+| **Solution** | A savings vault that prices shares only from the issuer NAV, pays small exits instantly, queues large ones fairly, and rewards savers for keeping balances over time. |
+| **Onboarding** | Passkey smart accounts with fees sponsored through OpenZeppelin Channels: a saver never holds XLM. |
+| **Proof** | Live testnet deployment, 60 contract tests including a randomized invariant test, a 12-step end-to-end testnet script, a 9-step passkey script, CI on every push. |
+| **Track** | DeFi & Savings · Build Your Bridge (Rise In × Stellar Chile × Stellar Türkiye) |
+
+## Try it in 60 seconds
+
+1. Open **[rwasplash.vercel.app/app](https://rwasplash.vercel.app/app)** and choose **Continue with passkey**, or connect any Stellar wallet set to Testnet (Varial, formerly Freighter · xBull · Albedo · LOBSTR · Hana · Rabet).
+2. **Get test USDC**: 1,000 test USDC once a day. Passkey accounts need no trustline; a wallet account approves one USDC trustline first.
+3. **Deposit 100 USDC**: you receive about 100 spUSD vault shares.
+4. **+30 days** in the demo panel: NAV and campaign rewards accrue. **Claim to vesting** starts the 90-day vesting.
+5. **Withdraw instantly**: paid from the liquidity buffer with a 10 bps fee; the remaining daily limit is shown.
+6. **Attack**: a fake NAV of 1.31 (+22%) is posted to the oracle. The vault rejects it and keeps the old price.
+
+> [!NOTE]
+> The demo panel moves a shared demo clock forward, so dates in the app are shown relative to that clock.
+
+## The problem
+
+Tokenized Treasuries already live on Stellar, but they are not working.
+
+![Idle capital meter](docs/assets/landing.png)
+
+- **Idle capital.** About $11.9M of USTRY is issued on Stellar. Over 90% of it sits in plain accounts; at most 9.5%
+  (~$1.1M) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets (Stellar mainnet
+  Horizon, read 2026-12-12). The landing page reads these figures live from Horizon.
+- **Unsafe pricing.** Thin USTRY/USDC markets are easy to move. Thin USTRY/USDC markets caused the February 2026
+  YieldBlox exploit. A savings product must never price shares from a DEX.
+- **Hard onboarding.** A first-time saver needs a wallet, a seed phrase, XLM for fees and a trustline before saving a
+  single dollar.
+- **Incentives that attract bots.** Fixed sign-up bonuses pay farms of fake accounts more than real users.
+
+## How it works
+
+1. **Deposit.** Savers deposit USDC and receive spUSD shares priced from the issuer NAV. The vault keeps an 8% USDC
+   buffer and invests the rest in USTRY.
+2. **Earn.** As the T-bill NAV grows, each share is worth more. A 10% performance fee on NAV gains goes half to the
+   treasury and half to the reward reserve.
+3. **Exit.** Small withdrawals are paid instantly from the buffer (10 bps fee, daily caps). Larger ones join a FIFO
+   queue that redeems USTRY and pays min(value at request, value at settlement).
+4. **Get rewarded.** Sponsors such as issuers or partners fund time-limited campaigns. Rewards accrue on
+   balance × time; claimed rewards vest linearly over 90 days. Withdrawing principal forfeits the same share of
+   unvested rewards.
+5. **Create usage.** Outside accounts can buy USTRY from the vault at NAV + 15 bps (capped at 2% of assets a day).
+   This refills the buffer and creates on-chain demand for the asset.
+
+A deposit, step by step (`deposit` and `deposit_usdc` in [`contracts/vault/src/lib.rs`](contracts/vault/src/lib.rs)):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Saver
+    participant V as Vault
+    participant E as MockEtherfuse
+    participant U as USDC SAC
+    participant T as USTRY SAC
+    Note over V,E: Before: anyone calls sync_nav(). The vault reads E.nav() and accepts it only if it passes the NAV guards.
+    S->>V: deposit(user, usdc_amount, min_shares)
+    V->>V: check auth, not paused, mode Normal, accepted NAV under 36 h old, at least 1 USDC
+    V->>U: transfer usdc_amount from saver to vault
+    V->>E: nav(): rebalance only if the oracle shows the accepted NAV
+    opt buffer above 8% target + 2% band
+        V->>E: subscribe(vault, excess USDC)
+        E->>U: move the excess USDC to MockEtherfuse
+        E->>T: mint USTRY to the vault at NAV
+    end
+    V->>V: shares = value added x (supply + 10^3) / (total assets + 1)
+    Note over V: first deposit only: 1,000 dead shares locked in the vault
+    V-->>S: mint spUSD, emit Deposit, revert if shares < min_shares
+```
+
+## Safety by design
+
+Share value comes only from the issuer NAV, and every NAV update must pass these guards
+([`contracts/vault/src/config.rs`](contracts/vault/src/config.rs), `check_nav` in
+[`lib.rs`](contracts/vault/src/lib.rs)):
+
+| Guard | Rule | What happens |
 |---|---|---|
-| 1 (Dec 8) | Repo, MockEtherfuse contract + tests, mock USDC/USTRY on testnet, landing page with dead-capital meter and live NAV | ✅ in progress |
-| 2 (Dec 9) | Gate: passkey wallet + OpenZeppelin Channels relayer, one sponsored call | ✅ Dec 12: deposit, exits, queue and rewards all fee-sponsored |
-| 3-5 | Vault: deposit, NAV guards, instant exit, demo clock | ⏳ |
-| 6-8 | Queue, rewards + vesting, `buy_ustry`; end-to-end flow tested on Dec 15 | ⏳ |
+| Staleness | accepted NAV older than 36 h | deposits, instant exits, buys and queue processing stop; withdrawal requests and claims keep working |
+| Increase cap | at most +5 bps per elapsed day since the last accepted NAV | larger jumps are rejected (`NavRejected`) |
+| Band | 0.90 – 1.50 | out-of-band values are rejected |
+| Future timestamp | NAV dated after the vault clock | rejected |
+| Soft drop | more than 50 bps down | accepted, and the vault switches to exit-only (no deposits or buys; exits work) until the admin calls `resume` |
+| Hard drop | more than 500 bps down | rejected; only the guardian can accept a real drop (`guardian_accept_nav`, drops only, band still applies) |
+| Pause | guardian only | blocks deposits, instant exits, buys and new campaigns, **never** the queue or claims |
 
-## Repository layout
+Other protections: internal accounting (donations cannot move the share price), virtual shares plus dead shares
+against inflation attacks, rounding in the vault's favor, daily exit caps (2% of assets, a quarter of that per user),
+overflow checks in release builds, immutable WASM (no upgrade entry point).
 
+![Fake NAV rejected](docs/assets/attack.png)
+
+## Rewards that bots can't farm
+
+A fixed sign-up bonus pays per account, so a bot farm that opens many small accounts takes most of the budget.
+RWASplash pays rewards on balance × time over user shares only: splitting one balance over many accounts earns
+exactly the same and only adds cost. The contract test `splitting_a_balance_over_accounts_earns_the_same` checks
+this.
+
+| Assumptions: 1,000 bot accounts, $50 each, $8,000 budget, $0.25 cost per account | Fixed $5 bonus | Balance × time |
+|---|---|---|
+| Return on a bot account's cost | ~19× | same as one account with the same capital |
+| Share of the pool taken by the bots | ~62% | their share of total capital × time |
+| Gain from splitting a balance | +$5 per extra account | zero |
+
+These figures are assumptions, not measurements: see [docs/ECONOMICS.md](docs/ECONOMICS.md#bot-economics-fixed-bonus-vs-balance--time)
+and the interactive calculator on [/usage](https://rwasplash.vercel.app/usage).
+
+## Why Stellar
+
+- **The asset is already here.** Etherfuse issues USTRY on Stellar; the capital exists, it is just idle.
+- **Stellar Asset Contracts** let Soroban contracts hold and move classic assets such as USDC and USTRY directly.
+- **Passkey smart accounts and OpenZeppelin Channels** remove XLM, seed phrases and trustlines from onboarding.
+- **Fast, low-cost settlement** makes instant small exits practical.
+- **Anchors** provide local-currency on and off ramps in many markets, including Latin America.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Savers
+        PK["Passkey smart account (C...)"]
+        WL["Stellar wallet (G...)"]
+    end
+    SP["Sponsor"]
+    OB["Outside buyer"]
+    subgraph Web["Next.js on Vercel"]
+        UI["Savings app"]
+        RL["/api/relay"]
+        KA["/api/keepalive (daily cron)"]
+        DM["/api/demo, /api/test-usdc"]
+    end
+    CH["OpenZeppelin Channels (pays fees)"]
+    subgraph Chain["Stellar testnet · Soroban"]
+        V["RWASplash Vault (spUSD)"]
+        E["MockEtherfuse (NAV, subscribe, redeem)"]
+        U["USDC SAC"]
+        T["USTRY SAC"]
+    end
+    PK -->|"signs auth with passkey"| UI
+    UI -->|"func + auth"| RL --> CH -->|"submits"| V
+    WL -->|"signs tx"| UI
+    UI -->|"wallet tx via RPC"| V
+    SP -->|"fund_epoch"| V
+    OB -->|"buy_ustry"| V
+    KA -->|"repost accepted NAV"| E
+    KA -->|"sync_nav"| V
+    DM -->|"demo clock, fake NAV"| E
+    DM -->|"mint test USDC"| U
+    V <--> E
+    V <--> U
+    V <--> T
+    E <--> T
 ```
-contracts/            Soroban (Rust) workspace
-  mock_etherfuse/     Testnet stand-in for Etherfuse: NAV, subscribe/redeem, shared demo clock
-scripts/
-  deploy-testnet.sh   Deploys mock USDC, mock USTRY and MockEtherfuse; writes web/.env.local
-web/                  Next.js app (created with create-next-app, see Quickstart)
-web-src/              Our app files, copied over the generated app
-```
 
-## Quickstart
+Details: [docs/PASSKEYS.md](docs/PASSKEYS.md) (passkeys and the relay), [docs/TESTING.md](docs/TESTING.md),
+[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md), [docs/ECONOMICS.md](docs/ECONOMICS.md).
 
-```bash
-# 1. Contracts
-cd contracts && cargo test && cargo test --features demo && cd ..
+<details>
+<summary><b>Vault interface</b></summary>
 
-# 2. Testnet deploy (needs stellar-cli)
-./scripts/deploy-testnet.sh
-powershell -ExecutionPolicy Bypass -File scripts\fresh-deploy.ps1  # full clean testnet deploy, demo clock at +0
+| Function | Who can call | What it does |
+|---|---|---|
+| `__constructor(admin, guardian, treasury, usdc, ustry, oracle)` | deployer, once | sets roles and tokens; there is no upgrade function |
+| `deposit(user, usdc_amount, min_shares)` | the user | USDC in, spUSD out; Normal mode, not paused, fresh NAV, at least 1 USDC |
+| `withdraw_instant(user, shares, min_out)` | the user | USDC from the buffer now, 10 bps fee, daily caps; works in exit-only |
+| `request_withdraw(user, shares)` | the user | joins the FIFO queue (max 3 open, min 1 USDC); works while paused or stale |
+| `process_queue(max_items)` | anyone | redeems USTRY and settles requests in order; needs a fresh NAV |
+| `claim(id)` | the request owner | pays a settled request once |
+| `fund_epoch(sponsor, usdc_amount, duration_secs)` | a sponsor | deposits the budget as reserve shares and starts a campaign |
+| `close_epoch()` | anyone, after the end | returns the sponsor's unspent budget |
+| `claim_rewards(user)` | the user | moves accrued rewards into 90-day vesting |
+| `release(user)` | the user | pays the vested part |
+| `buy_ustry(buyer, usdc_amount, min_ustry_out)` | anyone | buys USTRY from the vault at NAV + 15 bps, daily cap |
+| `sync_nav()` | anyone | reads the oracle NAV and applies the guards |
+| `rebalance()` | anyone | moves the buffer back toward 8% |
+| `guardian_accept_nav()` | guardian | accepts a large NAV drop (drops only); vault goes exit-only |
+| `pause()` / `unpause()` | guardian | stops deposits, instant exits, buys and new campaigns |
+| `resume()` | admin | Normal mode again after exit-only |
+| `mode`, `paused`, `now`, `config`, `nav_info`, `buffer_info`, `user_remaining_today`, `total_assets`, `accounting`, `value_of`, `preview_deposit`, `preview_withdraw_instant`, `preview_buy`, `queue_info`, `user_requests`, `withdraw_request`, `reward_info`, `user_rewards`, `buy_info`, `usage_stats`, `buyer_purchases` | anyone (read-only) | views for the app and the usage page |
+| SEP-41 token: `balance`, `transfer`, `transfer_from`, `approve`, `allowance`, `burn`, `burn_from`, `total_supply`, `name`, `symbol`, `decimals` | holders | spUSD ("RWASplash Savings Share", 10 decimals); transfers checkpoint rewards |
 
-# 3. Web app
-npx create-next-app@latest web --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm
-cp -r web-src/. web/
-cd web && npm i @stellar/stellar-sdk && npm run dev
-```
+</details>
 
-## End-to-end test on testnet
+## Deployed contracts
 
-`scripts\e2e-testnet.ps1` runs the whole user journey against the deployed testnet contracts (the ids in
-`web\.env.local`) with stellar-cli, and prints PASS / FAIL per step plus a summary. It needs the identities the
-deploy scripts create (`deployer`, `usdc-issuer`, `nav-updater`, `guardian`, `sponsor`, `outside-buyer`) and makes a
-fresh `e2e-user` on every run.
+<!-- CONTRACTS:START -->
+Stellar testnet, deployed 2026-12-12 (ids from [`deployments/testnet.json`](deployments/testnet.json)).
+
+| Contract | ID | Explorer |
+|---|---|---|
+| RWASplash Vault | `CDSCJG…NNUJD5` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDSCJGCXRCUAHESKJJDQIWI4IGWPNG43ADSYA55XTWTC67BDSTNNUJD5) |
+| spUSD share token (the vault itself) | `CDSCJG…NNUJD5` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDSCJGCXRCUAHESKJJDQIWI4IGWPNG43ADSYA55XTWTC67BDSTNNUJD5) |
+| MockEtherfuse | `CBD6SV…T2HFGN` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBD6SVB4MPX7O5BDSDJ6HIB7KPMTIOXEI6OOYTYKLYRO4D467LT2HFGN) |
+| USDC (SAC, test asset) | `CCK222…44PUSB` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCK22235TXXNCXNERT3EIR6J7UMSJPBB3PML7H6SXI77CTGG2K44PUSB) |
+| USTRY (SAC, test asset) | `CCWSL4…5CH4L2` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCWSL4HW4AS65IZZBW7GQ4G64ERXTUKMA7U3WQOGEDPFFSPNIN5CH4L2) |
+<!-- CONTRACTS:END -->
+
+## Economics
+
+| Item | Value |
+|---|---|
+| Yield split | 90% savers · 5% reward reserve · 5% protocol |
+| USDC buffer | 8% of assets |
+| USTRY net yield | 3.5% a year (**assumption**; December 2026 rate not verified; 2025 3-month T-bill average 4.21%) |
+| Saver net yield | ~2.9% base; ~3.4% if held 90+ days during a sponsor campaign |
+| Protocol revenue, on-chain only | ~16 bps of TVL as coded (the exit fee and the buy spread stay with savers) |
+| Protocol revenue, with partnerships | ~46–52 bps of TVL (planning estimate, unsigned) |
+| Break-even TVL | ~$28–34M on-chain only; ~$7–10M with partnerships (at an assumed ~$45–55k a year operating cost) |
+
+All figures are assumptions; see [docs/ECONOMICS.md](docs/ECONOMICS.md) for the inputs and the calculation.
+Proposed sponsor pilot (not signed): 90 days, $5k cap in escrow, 0.5 cents per $1 of USTRY held 90+ days, unspent
+budget returned to the sponsor.
+
+## Testing
+
+- **60 contract tests**: 58 run in the default build (`mock_etherfuse` 5, vault 53) and 59 with `--features demo`
+  (6 + 53); the demo build swaps two clock tests. Counts from `cargo test -- --list`, 2026-12-12.
+- **Randomized invariant test**: `randomized_actions_keep_invariants`, 20 seeds × 60 random steps, checks the
+  invariants below after every step.
+- **End-to-end on testnet**: `scripts\e2e-testnet.ps1`, 12 steps against the deployed contracts.
+- **Passkey end-to-end**: `web/scripts/passkey-e2e.mjs`, 9 fee-sponsored steps (create account, test USDC, deposit,
+  instant withdraw, queue request/process/claim, claim rewards, release).
+- **CI**: [GitHub Actions](.github/workflows/ci.yml) runs both contract test builds, the web lint and the type check on
+  every push.
+
+Invariants checked:
+
+1. Value of all shares ≤ total assets; accounted USDC/USTRY ≤ real balances.
+2. Buffer ≥ reserved claims ≥ 0.
+3. Share price never drops on user actions when NAV is unchanged.
+4. Deposit then full redeem returns ≤ deposit.
+5. Daily exits ≤ cap, per user ≤ cap / 4.
+6. Queue is FIFO; each request is claimed once.
+7. Rewards paid + accrued ≤ funded; vested ≤ allocated.
+8. Guardian pause never blocks queue functions.
+9. A NAV jump of +22% (1.07 → 1.31) is rejected; 30 days at 3.5% APR is accepted.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\deploy-testnet.ps1   # once
-powershell -ExecutionPolicy Bypass -File scripts\deploy-vault.ps1     # once per vault
-powershell -ExecutionPolicy Bypass -File scripts\e2e-testnet.ps1
+cd contracts
+cargo test
+cargo test --features demo
+cargo test -p vault randomized -- --nocapture
 ```
+
+Details and the test for each invariant: [docs/TESTING.md](docs/TESTING.md). Review notes:
+[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+
+<details>
+<summary><b>End-to-end testnet script (12 steps)</b></summary>
+
+`scripts\e2e-testnet.ps1` runs the user journey against the deployed contracts (ids in `web\.env.local`) with
+stellar-cli and prints PASS / FAIL per step. It needs the identities the deploy scripts create (`deployer`,
+`usdc-issuer`, `nav-updater`, `guardian`, `sponsor`, `outside-buyer`) and makes a fresh `e2e-user` on every run.
+Each run moves the shared demo clock 60 days ahead.
 
 | Step | What it checks |
 |---|---|
@@ -77,7 +299,70 @@ powershell -ExecutionPolicy Bypass -File scripts\e2e-testnet.ps1
 | k | NAV 1.31 posted by the nav-updater is rejected (vault NAV unchanged), then the old NAV is restored and accepted |
 | l | guardian `pause`: deposits fail with `Paused`, `request_withdraw` still works; then `unpause` |
 
-Each run moves the shared demo clock forward 60 days. Exit code 0 means every step passed.
+</details>
+
+## Run it yourself
+
+Prerequisites: Rust stable with the `wasm32v1-none` target, stellar-cli 28, Node.js 22.18 or newer (CI and development use 24). The deploy
+scripts are Windows PowerShell 5.1 scripts.
+
+```powershell
+# 1. Contract tests
+cd contracts
+cargo test
+cargo test --features demo
+cd ..
+
+# 2. Full clean testnet deploy: mock USDC/USTRY, MockEtherfuse, vault, campaign, smoke test.
+#    Creates the stellar-cli identities it needs and writes web\.env.local (secrets stay local).
+powershell -ExecutionPolicy Bypass -File scripts\fresh-deploy.ps1
+
+# 3. Web app (add CHANNELS_API_KEY to web\.env.local for passkeys, see docs/PASSKEYS.md)
+cd web
+npm ci
+npm run dev
+```
+
+On macOS or Linux, `scripts/deploy-testnet.sh` deploys the mock USDC, mock USTRY and MockEtherfuse contracts; the
+vault deploy (`scripts\deploy-vault.ps1`) is PowerShell only. `web/.env.example` lists every variable the app reads.
+
+## Testnet demo vs mainnet
+
+| Component | In this demo | On mainnet |
+|---|---|---|
+| USTRY | test asset minted by MockEtherfuse, no KYC | Etherfuse USTRY via the Etherfuse partner API with per-user KYC |
+| NAV | posted by a nav-updater key, bounded by the vault | Etherfuse NAV plus an independent second source |
+| USDC | test asset | Circle USDC |
+| Time | demo clock (`demo_advance`, demo builds only) | ledger time |
+| Admin | single key | native Stellar 2-of-3 multisig |
+| Fee sponsorship | OpenZeppelin Channels testnet | Channels mainnet or a self-hosted relayer |
+
+## Security considerations
+
+- Testnet prototype, not audited.
+- Share value comes only from the NAV, never from a DEX price.
+- NAV updates are bounded: absolute band, per-day increase cap, drops switch the vault to exit-only, large drops need
+  the guardian, and a NAV older than 36 h stops deposits, instant exits, buys and queue processing.
+- The guardian can pause deposits, instant exits, buys and new campaigns, never withdrawal requests, queue
+  processing or claims.
+- Internal accounting (token balances are never read for pricing), virtual shares plus dead shares, rounding in the
+  vault's favor, overflow checks in release builds, immutable WASM.
+- Passkeys use Smart Account Kit and the OpenZeppelin smart account contracts. `/api/relay` only forwards calls to
+  our vault (with smart-account auth rooted in that call) and smart-account creation; everything else gets 403,
+  and each account is rate limited. See [docs/PASSKEYS.md](docs/PASSKEYS.md).
+- Known limitations: single NAV source, mocked issuer, the real USTRY issuer may be able to freeze or claw back,
+  Smart Account Kit and the account contracts are unaudited, CoinFabrik Scout has not been run yet (see
+  [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
+
+## Compliance and assumptions
+
+- Hackathon prototype on testnet; not a financial product, no investment or legal advice.
+- On mainnet, users become Etherfuse customers through its partner API (their own KYC). A non-custodial, per-user
+  architecture is on the roadmap.
+- Rewards are a fixed, time-limited sponsor budget, not interest.
+- US persons and sanctioned jurisdictions are excluded. Türkiye retail only through a licensed crypto-asset service
+  provider; Latin America through local anchors.
+- Still to verify: Etherfuse partner terms, contract-account (smart wallet) support, local licensing.
 
 ## Keeping the demo alive
 
@@ -98,49 +383,29 @@ Judges may open the demo days after the last deploy. This keeps it working on it
   contract TTLs. `"ok": false` (HTTP 503) when the NAV is over 30 h old, the vault is paused or exit-only, a service
   account has under 100 XLM, or a TTL has under 7 days left.
 
-## Passkey accounts (no wallet, no XLM)
+## Roadmap
 
-On `/app`, **Continue with passkey (no wallet, no XLM)** creates a passkey (Windows Hello, Touch ID, Android, a
-security key) and deploys an OpenZeppelin smart account for it: a `C...` address whose only signer is that passkey.
-The next visit reconnects with the same passkey. Built with
-[Smart Account Kit](https://www.npmjs.com/package/smart-account-kit) (OpenZeppelin `stellar-accounts` v0.8.0 account
-WASM and the shared WebAuthn verifier on testnet) and
-[OpenZeppelin Relayer Channels](https://www.npmjs.com/package/@openzeppelin/relayer-plugin-channels). The vault
-contracts did not change: they call `user.require_auth()`, which a smart account satisfies with a passkey signature.
-
-- **No XLM, ever.** The browser signs only the authorization entries; it posts `{ func, auth }` to our `/api/relay`,
-  which submits through Channels (testnet), and Channels pays the fee. Deposits, instant withdraw, queue
-  request/process/claim, `claim_rewards` and `release` all go this way, so a user can always get their money out.
-- **What the relayer will sponsor** (anything else gets 403): calls to *our vault* whose auth entries are all
-  `C...` smart-account credentials rooted in that same vault call, and the creation of a smart account from the
-  OpenZeppelin account WASM above. Signed envelopes and source-account auth are refused. Rate limit: one call per
-  smart account per 20 s (account creation: one per 20 s in total).
-- **Get test USDC** mints straight to a `C...` address: contracts need no trustline and no friendbot.
-- **Setup:** put a Channels testnet key in `web/.env.local` (and in Vercel) as `CHANNELS_API_KEY` (server only, never
-  `NEXT_PUBLIC_`); get one from `https://channels.openzeppelin.com/testnet/gen`.
-- **Test:** `cd web; node scripts/passkey-e2e.mjs [http://localhost:3000] [--all]` runs the whole path against a
-  running server with a software P-256 authenticator in place of Windows Hello: new smart account, test USDC,
-  deposit 100, instant withdraw 10 (`--all`: also queue request, process, claim, `claim_rewards`, `release`), each
-  with an explorer link. Last run: 9/9 on testnet.
-- **Limits:** a passkey belongs to one domain, so one made on `localhost` does not work on `rwasplash.vercel.app`.
-  Smart Account Kit and the account contracts are unaudited; on mainnet the sponsor would need abuse controls
-  beyond a rate limit.
-
-## What is mocked (testnet)
-
-- **USDC and USTRY** are our own testnet assets.
-- **MockEtherfuse** mints and redeems USTRY at NAV with no KYC. The real Etherfuse requires customer verification.
-- MockEtherfuse accepts any positive NAV **on purpose**: bounding NAV jumps is the vault's job (see the demo's attack scene).
-- The demo clock (`demo_advance`) exists only in `--features demo` builds.
+| Phase | Scope |
+|---|---|
+| Now | Testnet prototype: vault, queue, rewards, passkeys, sponsored fees ✅ |
+| Next | External audit and Scout run, Etherfuse partner API on testnet, second NAV source |
+| Pilot | Mainnet with capped TVL, 90-day sponsor pilot, multisig admin |
+| Later | Non-custodial per-user architecture, multiple RWA issuers, spUSD as Blend collateral |
 
 ## Built with
 
-Soroban (Rust, soroban-sdk), Stellar Asset Contracts, stellar-cli, @stellar/stellar-sdk, Next.js, Stellar Wallets Kit, Smart Account Kit (OpenZeppelin smart accounts + passkeys), OpenZeppelin Relayer Channels (fee sponsorship). Planned: OpenZeppelin Stellar Contracts (vault, access control, pausable), CoinFabrik Scout.
-
-## Security Considerations / Compliance & Assumptions
-
-To be completed (drafts are ready; see project notes).
+- **Contracts:** Rust, soroban-sdk 28, OpenZeppelin Stellar Contracts (`stellar-tokens` 0.8.0: fungible token,
+  total supply, burnable, for spUSD), Stellar Asset Contracts, stellar-cli 28.
+- **Web:** Next.js 16, React 19, Tailwind CSS 4, @stellar/stellar-sdk 17, Stellar Wallets Kit 2.8, Smart Account Kit
+  0.11 (OpenZeppelin smart accounts with passkeys), OpenZeppelin Relayer Channels (fee sponsorship), Vercel.
 
 ## Team
 
-TODO
+- **Mustafa Baha Faik** ([@mustafabahafaik](https://github.com/mustafabahafaik)) · Computer Engineering, Çanakkale Onsekiz Mart University
+<!-- TEAM -->
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+<sub>Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor campaign, not interest. Not available to US persons.</sub>

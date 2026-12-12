@@ -1,4 +1,4 @@
-//! Sponsor reward campaigns (TokenSplash logic, but balance x time instead of
+//! Sponsor-funded reward campaigns (rewards follow balance x time, not
 //! trading volume) and the performance fee that refills the reward reserve.
 //!
 //! - Rewards are vault shares held by the vault (the reward reserve). A

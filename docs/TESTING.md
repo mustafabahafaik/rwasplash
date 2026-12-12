@@ -34,7 +34,7 @@ each action went through).
 
 The full vault suite takes about 1-1.5 minutes in a debug build; most of it is the
 randomized test. The end-to-end run against the deployed testnet contracts is separate:
-see "End-to-end test on testnet" in the README (`scripts\e2e-testnet.ps1`).
+see "End-to-end testnet script (12 steps)" under "Testing" in the README (`scripts\e2e-testnet.ps1`).
 
 ## Invariants (CLAUDE.md) and the tests that check them
 

@@ -13,7 +13,8 @@
 #      ~250 per user, enough for several judges), outside-buyer ready for buy_ustry
 #   4. scripts\refresh-nav.ps1           : NAV stamped now, vault sync_nav
 #   5. sponsor opens a 1,000 USDC, 30-day reward campaign (fund_epoch)
-#   6. writes the public ids to deployments\testnet.json (no secrets)
+#   6. writes the public ids to deployments\testnet.json (no secrets) and
+#      rewrites the README "Deployed contracts" block from it
 #   7. smoke test that does NOT move the clock: demo clock +0, mode Normal,
 #      demo-user deposits 10 USDC and withdraws 1 USDC instantly
 #   8. prints the NAMES (never the values) of web\.env.local keys that changed
@@ -131,6 +132,9 @@ $Info = [ordered]@{
 $JsonFile = Join-Path $DeployDir "testnet.json"
 $Info | ConvertTo-Json | Set-Content -Path $JsonFile -Encoding ascii
 Write-Host "-> $JsonFile"
+# README "Deployed contracts" block from the same file (commit README.md afterwards).
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "update-readme-contracts.ps1")
+if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: README contracts block not updated" -ForegroundColor Yellow }
 
 # ------------------------------------------------------------------
 Write-Step "7/9 smoke test (does not move the clock)"

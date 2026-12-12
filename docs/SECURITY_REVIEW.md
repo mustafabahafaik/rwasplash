@@ -2,7 +2,7 @@
 
 Testnet prototype, **not audited**. This file records the automated and manual checks run on
 `contracts/vault` and `contracts/mock_etherfuse`, and what came out of them. Design-level
-security notes are in the README ("Security Considerations").
+security notes are in the README ("Security considerations").
 
 ## CoinFabrik Scout
 

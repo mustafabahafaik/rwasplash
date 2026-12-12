@@ -16,7 +16,7 @@ accounts: only ~$1.1M (9.5%) is held by any Soroban contract or AMM pool, and Ho
 real DeFi rather than contract wallets (mainnet Horizon, 2026-12-12; earlier DefiLlama snapshot showed ~$0 in DeFi).
 We build a savings vault + distribution layer: users deposit USDC (no XLM, no seed phrase planned via passkey),
 earn T-bill yield, withdraw small amounts instantly, and earn sponsor-funded vesting rewards for holding over time
-(a TokenSplash-style campaign, but rewards follow balance x time, not trading volume, so wash trading earns nothing).
+(a sponsor-funded campaign where rewards follow balance x time, not trading volume, so wash trading earns nothing).
 
 ## Environment (IMPORTANT)
 - Windows, **Windows PowerShell 5.1**. Not macOS.
@@ -102,7 +102,7 @@ One clock for NAV staleness, rate limits, rewards and vesting.
   requests per address, each item in its own persistent key. **Pause can never block request/process/claim.**
 - Guardian `pause()/unpause()`: blocks deposit, withdraw_instant, buy_ustry only.
 - Performance fee on accepted NAV increase, minted as shares to treasury and to the reward reserve (held by the vault).
-- Rewards (TokenSplash logic): `fund_epoch(sponsor, usdc_amount, duration_secs)` deposits sponsor USDC as shares into
+- Rewards (sponsor-funded campaign): `fund_epoch(sponsor, usdc_amount, duration_secs)` deposits sponsor USDC as shares into
   the reward reserve and starts an epoch (rate = budget / duration). Synthetix rewardPerShare over **user** shares
   (exclude vault-held, treasury, dead shares); checkpoint on every balance change incl. share transfers.
   `claim_rewards(user)` moves accrued into a 90-day linear vesting schedule (one schedule per user: release vested
