@@ -17,6 +17,7 @@ import RecentTxs, { type SessionTx } from "./RecentTxs";
 import DemoPanel, { type DemoDone } from "./DemoPanel";
 import TryItGuide, { type GuideSignals } from "./TryItGuide";
 import PublicVaultPanel from "./PublicVaultPanel";
+import PasskeyButton from "./PasskeyButton";
 import OnChainContracts from "./OnChainContracts";
 import type { Dashboard } from "@/lib/dashboard";
 
@@ -113,6 +114,7 @@ export default function SavingsApp() {
               xBull, Albedo (no extension needed), LOBSTR, Hana or Rabet. Then
               see your balances and get test USDC.
             </p>
+            <PasskeyButton onMessage={setMessage} />
           </section>
           <PublicVaultPanel refreshKey={refreshKey} />
           <DemoPanel

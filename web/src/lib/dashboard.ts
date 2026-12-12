@@ -121,8 +121,11 @@ const toDate = (secs: bigint) => new Date(Number(secs) * 1000);
 
 export async function loadDashboard(address: string): Promise<Dashboard> {
   const vault = await vaultClient();
+  // A passkey smart account is a contract (C address): no classic account and
+  // no trustline; its USDC balance is read straight from the USDC contract.
+  const smart = address.startsWith("C");
   const [exists, nav, buffer, userLeft, shares, paused, queue, requests, rewardInfo, mine, probe] = await Promise.all([
-    accountExists(server, address),
+    smart ? Promise.resolve(true) : accountExists(server, address),
     view(vault.nav_info()),
     view(vault.buffer_info()),
     view(vault.user_remaining_today({ user: address })),
@@ -135,7 +138,11 @@ export async function loadDashboard(address: string): Promise<Dashboard> {
     view(vault.value_of({ shares: PRICE_PROBE })),
   ]);
   const [usdc, value] = await Promise.all([
-    exists ? usdcAsset().then((a) => trustlineBalance(server, address, a)) : Promise.resolve(null),
+    smart
+      ? usdcClient().then((c) => view(c.balance({ id: address })))
+      : exists
+        ? usdcAsset().then((a) => trustlineBalance(server, address, a))
+        : Promise.resolve(null),
     shares > BigInt(0) ? view(vault.value_of({ shares })) : Promise.resolve(BigInt(0)),
   ]);
 

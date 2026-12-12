@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { connectWallet, disconnectWallet, networkWarning, walletName } from "@/lib/wallet";
+import { connectWallet, disconnectWallet, networkWarning, usingPasskey, walletName } from "@/lib/wallet";
 import { shortAddress } from "@/lib/format";
 
 type Props = {
@@ -48,7 +48,7 @@ export default function WalletButton({ address, onMessage }: Props) {
   if (address) {
     return (
       <div className="flex items-center gap-3">
-        <span className="text-xs text-neutral-500">{walletName()}</span>
+        <span className="text-xs text-neutral-500">{usingPasskey() ? "Passkey account" : walletName()}</span>
         <span className="rounded-lg border border-neutral-800 px-3 py-1.5 font-mono text-sm" title={address}>
           {shortAddress(address)}
         </span>

@@ -2,6 +2,8 @@
 // Testnet faucet for our mock USDC. Runs on the server only: the usdc-issuer
 // secret (USDC_ISSUER_SECRET in web/.env.local) never reaches the browser.
 //
+// 0. A C address (passkey smart account) needs no XLM and no trustline: mint
+//    straight to it, same daily limit.
 // 1. Account missing on testnet -> fund it with friendbot.
 // 2. No USDC trustline -> reply "need_trustline"; the browser signs a
 //    changeTrust with the connected wallet and calls again.
@@ -37,8 +39,9 @@ export async function POST(request: Request) {
   } catch {
     return json({ status: "error", error: "Body must be JSON: { address }" }, 400);
   }
-  if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
-    return json({ status: "error", error: "Not a valid Stellar account address (G...)" }, 400);
+  const smart = typeof address === "string" && StrKey.isValidContract(address);
+  if (typeof address !== "string" || (!smart && !StrKey.isValidEd25519PublicKey(address))) {
+    return json({ status: "error", error: "Not a valid Stellar address (G... or a C... smart account)" }, 400);
   }
 
   const secret = process.env.USDC_ISSUER_SECRET;
@@ -60,25 +63,27 @@ export async function POST(request: Request) {
 
   // 1. Create the account with friendbot if it does not exist yet.
   let funded = false;
-  let trusted: bigint | null;
-  try {
-    if (!(await accountExists(server, address))) {
-      try {
-        await server.fundAddress(address, config.friendbotUrl);
-        funded = true;
-      } catch (e) {
-        console.error("friendbot:", e);
-        return json({ status: "error", error: "Friendbot could not fund your account. Try again in a minute." }, 502);
+  let trusted: bigint | null = null;
+  if (!smart) {
+    try {
+      if (!(await accountExists(server, address))) {
+        try {
+          await server.fundAddress(address, config.friendbotUrl);
+          funded = true;
+        } catch (e) {
+          console.error("friendbot:", e);
+          return json({ status: "error", error: "Friendbot could not fund your account. Try again in a minute." }, 502);
+        }
       }
+      trusted = await trustlineBalance(server, address, asset);
+    } catch (e) {
+      console.error("rpc:", e);
+      return json({ status: "error", error: "Could not reach Stellar testnet. Try again in a minute." }, 502);
     }
-    trusted = await trustlineBalance(server, address, asset);
-  } catch (e) {
-    console.error("rpc:", e);
-    return json({ status: "error", error: "Could not reach Stellar testnet. Try again in a minute." }, 502);
   }
 
-  // 2. The account must trust our USDC before it can receive it.
-  if (trusted === null) {
+  // 2. A classic account must trust our USDC before it can receive it.
+  if (!smart && trusted === null) {
     return json({ status: "need_trustline", code: asset.getCode(), issuer: asset.getIssuer(), funded });
   }
 

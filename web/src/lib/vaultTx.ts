@@ -1,7 +1,10 @@
 // Vault previews (read-only) and signed vault transactions (connected wallet).
 import { contract, rpc } from "@stellar/stellar-sdk";
+import { config } from "./config";
 import { vaultClient, view } from "./contracts";
 import { FriendlyError, simulationMessage } from "./errors";
+import { passkeySignAndSubmit } from "./passkey";
+import { isContractAddress } from "./passkeyConfig";
 import { signTransaction } from "./wallet";
 
 /** 0.5 % slippage: min_shares / min_out = preview x 0.995. */
@@ -43,6 +46,7 @@ async function run<T>(
   onStep: (s: TxStep) => void,
 ): Promise<TxOutcome<T>> {
   onStep("build");
+  if (isContractAddress(address)) return runPasskey(address, call, onStep);
   const vault = await vaultClient({
     publicKey: address,
     signTransaction: async (xdr: string) => ({ signedTxXdr: await signTransaction(xdr, address) }),
@@ -59,6 +63,30 @@ async function run<T>(
   onStep("submit");
   const sent = await tx.send();
   return { hash: sent.sendTransactionResponse?.hash, result: sent.result };
+}
+
+/**
+ * Passkey smart account (C address): simulate without a source account, sign
+ * the auth entries with the passkey and submit fee-free through /api/relay
+ * (OpenZeppelin Channels pays). The return value is read from the ledger.
+ */
+async function runPasskey<T>(
+  address: string,
+  call: (v: Awaited<ReturnType<typeof vaultClient>>) => Promise<contract.AssembledTransaction<T>>,
+  onStep: (s: TxStep) => void,
+): Promise<TxOutcome<T>> {
+  const vault = await vaultClient();
+  const tx = await call(vault);
+  if (tx.simulation && rpc.Api.isSimulationError(tx.simulation)) {
+    throw new FriendlyError(simulationMessage(tx.simulation));
+  }
+  onStep("sign");
+  const hash = await passkeySignAndSubmit(address, tx);
+  onStep("submit");
+  const done = await new rpc.Server(config.rpcUrl).pollTransaction(hash, { attempts: 20 });
+  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new FriendlyError("The transaction did not go through on testnet.");
+  const result = done.returnValue ? (vault.spec.funcResToNative(tx.options.method, done.returnValue) as T) : (undefined as T);
+  return { hash, result };
 }
 
 export function deposit(address: string, usdc: bigint, minShares: bigint, onStep: (s: TxStep) => void) {
