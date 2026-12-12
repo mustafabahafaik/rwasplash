@@ -2,6 +2,8 @@
 
 Sponsor-funded savings campaigns for tokenized US Treasuries on Stellar.
 
+**Live demo:** https://rwasplash.vercel.app (Stellar Testnet, Vercel auto-deploys on push to main)
+
 # CLAUDE.md: project brief for Claude Code
 
 Hackathon: **Build Your Bridge** (Rise In x Stellar Chile x Stellar Turkiye), DeFi & Savings track.

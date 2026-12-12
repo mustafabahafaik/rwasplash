@@ -1,8 +1,10 @@
 # RWASplash: sponsor-funded savings campaigns for tokenized US Treasuries on Stellar
 
+**Live demo:** https://rwasplash.vercel.app (Stellar Testnet — use Varial (formerly Freighter) set to Testnet)
+
 > Build Your Bridge hackathon (Rise In × Stellar Chile × Stellar Türkiye) · DeFi & Savings track · **testnet prototype, not audited**
 
-**Live demo: (link eklenecek)** · Runs on Stellar **testnet** with mock USDC and mock USTRY: no real money, test funds only.
+Runs on Stellar **testnet** with mock USDC and mock USTRY: no real money, test funds only.
 
 > New wallet-connected sites can be flagged by wallet security scanners; this is a testnet-only demo with test funds.
 > Wallet: Varial (formerly Freighter, renamed on 2026-10-29) set to Testnet. The demo clock can run months ahead of
