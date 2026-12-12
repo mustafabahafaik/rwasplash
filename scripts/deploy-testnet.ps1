@@ -8,6 +8,16 @@
 # MockEtherfuse is deployed only on the first run. After that it is the USTRY
 # admin and cannot be replaced (the SAC admin can only be changed by itself),
 # so later runs reuse it, keep its current NAV and skip the one-time wiring.
+#
+# -Fresh: start over with NEW mock assets and a NEW MockEtherfuse (demo clock
+# +0, NAV 1.07). A SAC id is derived from code + issuer and can be deployed
+# only once, and the old USTRY SAC is administered by the old MockEtherfuse,
+# so new assets need new issuers: usdc-issuer, ustry-issuer and demo-user are
+# regenerated (the old keys are overwritten). Asset codes stay USDC / USTRY.
+# Every other identity is kept. Use scripts\fresh-deploy.ps1, which also
+# backs up web\.env.local and redeploys the vault.
+
+param([switch]$Fresh)
 
 $Net  = "testnet"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -41,11 +51,22 @@ function Deploy-Sac($asset, $alias) {
         $id = & stellar contract id asset --asset $asset --network $Net | Select-Object -Last 1
     }
     if (-not $id) { Fail "could not get contract id for $asset" }
-    return $id.Trim()
+    $id = $id.Trim()
+    # `contract id asset` only computes the id: make sure the SAC really exists.
+    & stellar contract invoke --id $id --source deployer --network $Net '--' name *> $null
+    Check "asset contract $id for $asset is not deployed"
+    return $id
 }
 
 # ------------------------------------------------------------------
 Step "1/6 identities"
+if ($Fresh) {
+    foreach ($n in @("usdc-issuer", "ustry-issuer", "demo-user")) {
+        Write-Host "-> -Fresh: new key for $n (old key overwritten)"
+        & stellar keys generate $n --overwrite
+        Check "could not regenerate identity $n"
+    }
+}
 foreach ($n in @("deployer", "usdc-issuer", "ustry-issuer", "nav-updater", "demo-user", "sponsor")) { Ensure-Identity $n }
 $Deployer   = Addr "deployer"
 $UsdcIssuer = Addr "usdc-issuer"
@@ -98,6 +119,7 @@ if ($UstryAdmin -eq $UstryIssuer) {
     if ($LASTEXITCODE -ne 0 -or -not $EfUstry -or $EfUstry.Trim().Trim('"') -ne $UstryId) {
         Fail "USTRY admin $UstryAdmin is not a MockEtherfuse for this USTRY; cannot continue"
     }
+    if ($Fresh) { Fail "-Fresh: USTRY $UstryId already has an admin MockEtherfuse; the issuers were not new" }
     $EfId = $UstryAdmin
     $FreshDeploy = $false
     & stellar contract alias add mock-etherfuse --id $EfId --network $Net --overwrite *> $null
@@ -194,7 +216,7 @@ foreach ($k in $EnvKeys) {
     if (-not $Written.ContainsKey($k)) { $Out += "$k=$($EnvVals[$k])" }
 }
 $Out | Set-Content -Path $EnvFile -Encoding ascii
-if ($VaultStale -and $Prev.ContainsKey("NEXT_PUBLIC_VAULT_ID")) {
+if ($VaultStale -and $Prev.ContainsKey("NEXT_PUBLIC_VAULT_ID") -and -not $Fresh) {
     Write-Host "!! token/oracle ids changed: removed the old NEXT_PUBLIC_VAULT_ID. Run scripts\deploy-vault.ps1 again." -ForegroundColor Yellow
 }
 

@@ -21,10 +21,15 @@
 # Outside buyer: creates (once) and funds the "outside-buyer" identity, a
 # plain G account that is not a vault user. It gets USDC and USTRY trustlines
 # and is topped up to -BuyerUsdc mock USDC, ready to call buy_ustry.
+#
+# -Fresh: after scripts\deploy-testnet.ps1 -Fresh made new mock assets, the
+# kept identities (deployer, nav-updater, guardian, treasury, sponsor) get
+# trustlines for the new USDC and USTRY. outside-buyer always gets them.
 
 param(
     [int]$SeedUsdc = 10000,
-    [int]$BuyerUsdc = 1000
+    [int]$BuyerUsdc = 1000,
+    [switch]$Fresh
 )
 
 $Net   = "testnet"
@@ -111,6 +116,17 @@ $EfId    = Require-ContractId $EnvMap "NEXT_PUBLIC_ETHERFUSE_ID"
 Write-Host "   USDC          $UsdcId"
 Write-Host "   USTRY         $UstryId"
 Write-Host "   MockEtherfuse $EfId"
+
+if ($Fresh) {
+    $Lines = @(("USDC:" + (Addr "usdc-issuer")), ("USTRY:" + (Addr "ustry-issuer")))
+    foreach ($n in @("deployer", "nav-updater", "guardian", "treasury", "sponsor")) {
+        foreach ($line in $Lines) {
+            Write-Host "-> -Fresh: trustline $($line.Split(':')[0]) for $n"
+            & stellar tx new change-trust --source $n --line $line --network $Net *> $null
+            Check "trustline $line for $n failed"
+        }
+    }
+}
 
 # ------------------------------------------------------------------
 Step "4/7 deploy vault (alias $Alias)"

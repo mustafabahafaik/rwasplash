@@ -41,6 +41,7 @@ cd contracts && cargo test && cargo test --features demo && cd ..
 
 # 2. Testnet deploy (needs stellar-cli)
 ./scripts/deploy-testnet.sh
+powershell -ExecutionPolicy Bypass -File scripts\fresh-deploy.ps1  # full clean testnet deploy, demo clock at +0
 
 # 3. Web app
 npx create-next-app@latest web --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm
