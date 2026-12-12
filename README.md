@@ -39,6 +39,36 @@ cp -r web-src/. web/
 cd web && npm i @stellar/stellar-sdk && npm run dev
 ```
 
+## End-to-end test on testnet
+
+`scripts\e2e-testnet.ps1` runs the whole user journey against the deployed testnet contracts (the ids in
+`web\.env.local`) with stellar-cli, and prints PASS / FAIL per step plus a summary. It needs the identities the
+deploy scripts create (`deployer`, `usdc-issuer`, `nav-updater`, `guardian`, `sponsor`, `outside-buyer`) and makes a
+fresh `e2e-user` on every run.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-testnet.ps1   # once
+powershell -ExecutionPolicy Bypass -File scripts\deploy-vault.ps1     # once per vault
+powershell -ExecutionPolicy Bypass -File scripts\e2e-testnet.ps1
+```
+
+| Step | What it checks |
+|---|---|
+| a | `refresh-nav.ps1`: the vault's NAV is fresh, mode Normal, not paused |
+| b | new `e2e-user`: friendbot, USDC trustline, 500 USDC minted |
+| c | sponsor funds a 1,000 USDC, 30-day reward campaign (an ended one is closed first) |
+| d | deposit 200 USDC: ~200 spUSD worth ~$200 |
+| e | `demo_advance` 30 days + `sync_nav`: NAV and the user's value go up |
+| f | `claim_rewards`: rewards move into the 90-day vesting schedule |
+| g | another 30 days, `release`: the user's spUSD balance grows |
+| h | `withdraw_instant` of $10 pays 9.99 USDC (10 bps fee) |
+| i | `request_withdraw` $30, `process_queue`, `claim`: ~30 USDC paid |
+| j | `outside-buyer` spends 20 USDC on `buy_ustry`: `usage_stats` counters grow |
+| k | NAV 1.31 posted by the nav-updater is rejected (vault NAV unchanged), then the old NAV is restored and accepted |
+| l | guardian `pause`: deposits fail with `Paused`, `request_withdraw` still works; then `unpause` |
+
+Each run moves the shared demo clock forward 60 days. Exit code 0 means every step passed.
+
 ## What is mocked (testnet)
 
 - **USDC and USTRY** are our own testnet assets.
