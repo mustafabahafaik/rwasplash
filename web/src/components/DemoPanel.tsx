@@ -80,9 +80,17 @@ function Restored({ r }: { r: ResetResult }) {
   );
 }
 
-type Props = { address: string; onChanged: () => void };
+/** What a finished demo action reports to the "Try it in 60 seconds" guide. */
+export type DemoDone = { kind: "advance"; days: number } | { kind: "attack" };
 
-export default function DemoPanel({ address, onChanged }: Props) {
+type Props = {
+  /** Connected wallet, or null: every demo action is server-side, only the attack's savings line needs it. */
+  address: string | null;
+  onChanged: () => void;
+  onDone?: (r: DemoDone) => void;
+};
+
+export default function DemoPanel({ address, onChanged, onDone }: Props) {
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -108,10 +116,12 @@ export default function DemoPanel({ address, onChanged }: Props) {
       if (action === "+7" || action === "+30") {
         const r = await post<AdvanceResult>("/api/demo/advance", { days: action === "+7" ? 7 : 30 });
         setShown({ kind: "advance", r });
+        onDone?.({ kind: "advance", days: r.days });
       } else if (action === "attack") {
-        const before = await loadDashboard(address).catch(() => null);
+        const before = address ? await loadDashboard(address).catch(() => null) : null;
         const r = await post<AttackResult>("/api/demo/attack");
-        const after = await loadDashboard(address).catch(() => null);
+        const after = address ? await loadDashboard(address).catch(() => null) : null;
+        onDone?.({ kind: "attack" });
         setShown({
           kind: "attack",
           r,
@@ -148,7 +158,7 @@ export default function DemoPanel({ address, onChanged }: Props) {
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-dashed border-neutral-700 p-5">
+    <section id="demo-controls" className="flex scroll-mt-6 flex-col gap-3 rounded-xl border border-dashed border-neutral-700 p-5">
       <div>
         <h2 className="font-medium">Demo controls</h2>
         <p className="text-xs text-neutral-500">

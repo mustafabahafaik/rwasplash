@@ -1,6 +1,7 @@
 import Link from "next/link";
 import DeadCapitalSection from "@/components/DeadCapitalSection";
 import NavTicker from "@/components/NavTicker";
+import OnChainContracts from "@/components/OnChainContracts";
 import SiteHeader from "@/components/SiteHeader";
 
 const steps = [
@@ -11,7 +12,7 @@ const steps = [
 
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-10 px-6 py-16">
+    <main className="mx-auto flex min-h-screen w-full min-w-0 max-w-4xl flex-col gap-10 px-4 py-16 sm:px-6">
       <SiteHeader />
 
       <header className="flex flex-col gap-4">
@@ -43,6 +44,8 @@ export default function Home() {
           </div>
         ))}
       </section>
+
+      <OnChainContracts />
 
       <footer className="text-xs text-neutral-500">
         Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor
