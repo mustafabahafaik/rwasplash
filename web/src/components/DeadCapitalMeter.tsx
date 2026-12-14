@@ -13,7 +13,7 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
   const idleUsd = Math.max(0, data.issuedUsd - data.defiUsd);
   const share = (v: number) => (data.issuedUsd > 0 ? `${((v / data.issuedUsd) * 100).toFixed(1)}%` : "-");
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 text-neutral-100">
+    <section className="card rounded-2xl border border-neutral-800 p-6 text-text">
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs uppercase tracking-widest text-neutral-400">Dead capital meter</p>
         <span

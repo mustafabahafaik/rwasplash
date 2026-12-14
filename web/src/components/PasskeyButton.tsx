@@ -54,7 +54,7 @@ export default function PasskeyButton({ onMessage }: Props) {
         type="button"
         onClick={() => run(!known)}
         disabled={!!busy}
-        className="rounded-lg border border-pink/70 px-4 py-2 text-sm font-medium text-pink hover:bg-pink/10 disabled:opacity-60"
+        className="rounded-lg border border-pink/70 bg-secondary px-4 py-2 text-sm font-medium text-text shadow-soft hover:bg-pink/10 disabled:opacity-60"
       >
         Continue with passkey (no wallet, no XLM)
       </button>

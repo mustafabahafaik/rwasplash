@@ -20,7 +20,7 @@ export default function OnChainContracts() {
       <h2 id="contracts-heading" className="font-medium">
         On-chain contracts (Stellar Testnet)
       </h2>
-      <ul className="flex flex-col divide-y divide-neutral-900 rounded-xl border border-neutral-800 text-sm">
+      <ul className="flex flex-col divide-y divide-neutral-900 card rounded-xl border border-neutral-800 text-sm">
         {rows.map((r) => (
           <li key={r.name} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0">
@@ -32,7 +32,7 @@ export default function OnChainContracts() {
               target="_blank"
               rel="noreferrer"
               title={r.id}
-              className="shrink-0 font-mono text-xs text-neutral-300 underline decoration-neutral-600 hover:text-white"
+              className="shrink-0 font-mono text-xs text-neutral-300 underline decoration-neutral-600 hover:text-text"
             >
               {short(r.id)} ↗
             </a>

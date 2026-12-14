@@ -111,7 +111,7 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
       <button
         onClick={submit}
         disabled={!canSubmit}
-        className="rounded-lg bg-butter px-4 py-2 text-sm font-medium text-ink hover:bg-butter-hi disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-lg bg-primary shadow-soft px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:cursor-not-allowed disabled:opacity-40"
       >
         {busy ? "Withdrawing…" : "Withdraw now"}
       </button>

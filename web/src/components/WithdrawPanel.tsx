@@ -25,7 +25,7 @@ export default function WithdrawPanel({ address, data, onDone }: Props) {
       aria-selected={tab === t}
       onClick={() => setTab(t)}
       className={`rounded-md px-3 py-1 text-sm ${
-        tab === t ? "bg-butter font-medium text-ink" : "text-neutral-400 hover:text-neutral-200"
+        tab === t ? "bg-primary shadow-soft font-medium text-on-primary" : "text-neutral-400 hover:text-neutral-200"
       }`}
     >
       {label}
@@ -33,7 +33,7 @@ export default function WithdrawPanel({ address, data, onDone }: Props) {
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-3 card rounded-xl border border-neutral-800 p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-medium">Withdraw</h2>
         <div role="tablist" className="flex gap-1 rounded-lg border border-neutral-800 p-0.5">

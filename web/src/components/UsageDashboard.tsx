@@ -11,7 +11,7 @@ const REFRESH_MS = 15_000;
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl border border-neutral-800 p-4">
+    <div className="card rounded-xl border border-neutral-800 p-4">
       <p className="text-sm text-neutral-500">{label}</p>
       <p className="mt-1 font-mono text-2xl">{value}</p>
       {sub && <p className="mt-1 text-xs text-neutral-500">{sub}</p>}
@@ -88,7 +88,7 @@ export default function UsageDashboard() {
           <Stat label="USDC volume" value={data ? usd(data.usdcVolume) : "…"} sub="paid in by buyers" />
           <Stat label="USTRY volume" value={data ? amount(data.ustryVolume) : "…"} sub="sent out to buyers" />
         </div>
-        <div className="rounded-xl border border-neutral-800 p-4 text-sm">
+        <div className="card rounded-xl border border-neutral-800 p-4 text-sm">
           <p className="text-neutral-500">Savings campaign</p>
           <p className="mt-1">
             <span className={c?.active ? "text-emerald-400" : "text-neutral-300"}>{campaignText}</span>

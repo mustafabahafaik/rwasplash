@@ -106,7 +106,7 @@ export default function SavingsApp() {
           <TryItGuide signals={guideSignals(null, null, txs, demo)} />
           <section
             id="connect-wallet"
-            className="scroll-mt-6 rounded-xl border border-neutral-800 p-6 text-center sm:p-8"
+            className="scroll-mt-6 card rounded-xl border border-neutral-800 p-6 text-center sm:p-8"
           >
             <p className="text-lg font-medium">Connect your wallet</p>
             <p className="mt-2 text-sm text-neutral-400">

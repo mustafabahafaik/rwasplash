@@ -11,7 +11,7 @@ const REFRESH_MS = 15_000;
 
 function Card({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-xl border border-neutral-800 p-4">
+    <div className="min-w-0 card rounded-xl border border-neutral-800 p-4">
       <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
       <div className="mt-1">{children}</div>
     </div>

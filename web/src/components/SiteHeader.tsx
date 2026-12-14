@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import DemoClockLine from "./DemoClockLine";
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
 
 const LINKS = [
   { href: "/", label: "Home" },
@@ -32,7 +33,7 @@ export default function SiteHeader({ right }: { right?: React.ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   className={`rounded-md px-2.5 py-1 ${
                     active
-                      ? "bg-pink/15 text-pink"
+                      ? "bg-pink/15 text-pink-strong"
                       : "text-muted hover:text-text"
                   }`}
                 >
@@ -42,7 +43,10 @@ export default function SiteHeader({ right }: { right?: React.ReactNode }) {
             })}
           </nav>
         </div>
-        {right}
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          {right}
+        </div>
       </div>
     </header>
   );

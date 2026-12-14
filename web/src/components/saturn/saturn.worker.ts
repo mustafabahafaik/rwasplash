@@ -21,8 +21,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   }
   if (!scene) return;
   if (m.type === "resize") scene.resize(m.width, m.height);
-  else if (m.type === "pointer") scene.pointer(m.x, m.y);
+  else if (m.type === "pointer") scene.pointer(m.x, m.y, m.active);
   else if (m.type === "scroll") scene.scroll(m.y);
   else if (m.type === "running") scene.setRunning(m.run);
   else if (m.type === "reduced") scene.setReduced(m.reduced);
+  else if (m.type === "theme") scene.setTheme(m.theme);
 };

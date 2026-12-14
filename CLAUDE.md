@@ -138,7 +138,7 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
 9. NAV jump +22% (1.07 -> 1.31) is rejected; demo_advance 30 days at 3.5% APR is accepted
 
 ## Web app (web/)
-- `/` landing: DONE (logo, headline, buttons, three.js Saturn scene in a Web Worker). Dead capital meter lives at the top of `/usage`.
+- `/` landing: DONE (logo, headline, buttons, three.js Saturn pushing against an elastic membrane, in a Web Worker). Light theme by default, dark as an option (sun/moon toggle, `rwas-theme` in localStorage, inline head script). Dead capital meter lives at the top of `/usage`.
 - `/app`: connect wallet (Stellar Wallets Kit 2.8 picker, `authModal`: Varial first and default, then xBull, Albedo (web, no
   extension), LOBSTR, Hana, Rabet; wallet id stored with the address. Freighter was renamed Varial on 2026-10-29; UI says
   "Varial (formerly Freighter)". Only Varial reports its network; every wallet signs with the Testnet passphrase), balances in $, deposit, instant withdraw (show

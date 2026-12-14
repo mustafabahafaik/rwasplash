@@ -91,7 +91,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
   const hasSchedule = r.vesting > ZERO;
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-5">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-medium">Savings campaign</h2>
         <span className={`text-sm ${campaignState.tone}`}>{campaignState.text}</span>
@@ -173,7 +173,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
         <button
           onClick={claim}
           disabled={busy || r.accrued <= ZERO}
-          className="rounded-lg bg-butter px-4 py-2 text-sm font-medium text-ink hover:bg-butter-hi disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-lg bg-primary shadow-soft px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:cursor-not-allowed disabled:opacity-40"
         >
           Claim to vesting
         </button>

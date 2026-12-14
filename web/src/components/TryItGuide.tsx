@@ -178,7 +178,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
                   aria-label={done ? "done" : "to do"}
                   className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
                     done
-                      ? "border-emerald-500 bg-emerald-500 text-neutral-950"
+                      ? "border-emerald-500 bg-emerald-500 text-ink"
                       : "border-neutral-600 text-neutral-500"
                   }`}
                 >

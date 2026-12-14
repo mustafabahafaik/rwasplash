@@ -1,23 +1,26 @@
 "use client";
 
-// Landing hero: a banded planet with a ring, pushing out of a haze curtain (vanilla three.js).
+// Landing hero: a banded planet with a ring, pushing against a thin elastic membrane (vanilla three.js).
 // The scene renders in a Web Worker on an OffscreenCanvas, so the main thread only forwards
-// size, pointer, scroll and visibility. Without OffscreenCanvas it renders here; without WebGL
-// a static SVG Saturn is shown. Loaded only by the landing page (SaturnStage), never on the server.
+// size, pointer, scroll, theme and visibility. Without OffscreenCanvas it renders here; without WebGL
+// a static CSS Saturn under a blurred veil is shown. Loaded only by the landing page (SaturnStage), never on the server.
 import { useEffect, useRef, useState } from "react";
 import type { FromWorker, ToWorker } from "./saturn/messages";
 import SaturnFallback from "./saturn/SaturnFallback";
-import type { SaturnController, SceneOptions } from "./saturn/scene";
+import type { SaturnController, SceneOptions, Theme } from "./saturn/scene";
+
+const currentTheme = (): Theme => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 
 /** The same controller shape, backed by the worker. */
 function workerController(worker: Worker): SaturnController {
   const send = (m: ToWorker) => worker.postMessage(m);
   return {
     resize: (width, height) => send({ type: "resize", width, height }),
-    pointer: (x, y) => send({ type: "pointer", x, y }),
+    pointer: (x, y, active) => send({ type: "pointer", x, y, active }),
     scroll: (y) => send({ type: "scroll", y }),
     setRunning: (run) => send({ type: "running", run }),
     setReduced: (reduced) => send({ type: "reduced", reduced }),
+    setTheme: (theme) => send({ type: "theme", theme }),
     dispose: () => worker.terminate(),
   };
 }
@@ -43,6 +46,7 @@ export default function SaturnHero() {
       dpr: window.devicePixelRatio || 1,
       lite: window.matchMedia("(max-width: 767px), (pointer: coarse)").matches,
       reduced: reducedMq.matches,
+      theme: currentTheme(),
     };
     const show = () => {
       canvas.style.opacity = "1";
@@ -65,6 +69,7 @@ export default function SaturnHero() {
         const offscreen = canvas.transferControlToOffscreen();
         opts.width = canvas.clientWidth;
         opts.height = canvas.clientHeight;
+        opts.theme = currentTheme();
         worker.postMessage({ type: "init", canvas: offscreen, opts } satisfies ToWorker, [offscreen]);
         ctl = workerController(worker);
         sync();
@@ -74,6 +79,7 @@ export default function SaturnHero() {
             if (disposed) return;
             opts.width = canvas.clientWidth;
             opts.height = canvas.clientHeight;
+            opts.theme = currentTheme();
             try {
               ctl = createSaturnScene(canvas, opts, show);
             } catch {
@@ -101,11 +107,25 @@ export default function SaturnHero() {
       sync();
     });
     io.observe(canvas);
+    // mouse: always active; touch: active while the finger is down
     const onPointer = (e: PointerEvent) =>
-      ctl?.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      ctl?.pointer(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        (e.clientY / window.innerHeight) * 2 - 1,
+        e.pointerType === "mouse" || e.buttons > 0 || e.type === "pointerdown",
+      );
+    const onPointerEnd = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse")
+        ctl?.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1, false);
+    };
+    const themeObserver = new MutationObserver(() => ctl?.setTheme(currentTheme()));
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const onScroll = () => ctl?.scroll(window.scrollY);
     const onMotion = () => ctl?.setReduced(reducedMq.matches);
     window.addEventListener("pointermove", onPointer, { passive: true });
+    window.addEventListener("pointerdown", onPointer, { passive: true });
+    window.addEventListener("pointerup", onPointerEnd, { passive: true });
+    window.addEventListener("pointercancel", onPointerEnd, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", sync);
     reducedMq.addEventListener("change", onMotion);
@@ -118,6 +138,10 @@ export default function SaturnHero() {
       ro.disconnect();
       io.disconnect();
       window.removeEventListener("pointermove", onPointer);
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
+      themeObserver.disconnect();
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", sync);
       reducedMq.removeEventListener("change", onMotion);

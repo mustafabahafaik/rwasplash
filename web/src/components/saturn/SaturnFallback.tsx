@@ -1,51 +1,36 @@
-/** Static Saturn in the same palette, for browsers without WebGL. Pure SVG, no script. */
+/**
+ * Static Saturn for browsers without WebGL: a planet and ring drawn with CSS gradients, under a
+ * blurred, semi-transparent veil that clears over the planet (the same idea as the membrane).
+ * No script, no images. Same position as the scene: 68% / 50% on wide screens, on top on phones.
+ */
+const PLANET =
+  "radial-gradient(circle at 70% 26%, rgb(255 255 255 / 0.35) 0%, transparent 32%, transparent 48%, rgb(58 40 78 / 0.55) 100%)," +
+  "linear-gradient(158deg, #d5d0f1 0%, #fceea8 16%, #f7cfdb 28%, #fceea8 40%, #f1a6d6 52%, #fceea8 63%, #f7cfdb 76%, #d5d0f1 100%)";
+const RING =
+  "radial-gradient(ellipse closest-side, transparent 58%, rgb(252 238 168 / 0.75) 60%, rgb(247 207 219 / 0.6) 74%, transparent 75%, transparent 77%, rgb(241 166 214 / 0.7) 79%, rgb(241 166 214 / 0.5) 97%, transparent 99%)";
+
 export default function SaturnFallback() {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <svg
-        viewBox="0 0 400 400"
-        className="absolute left-1/2 top-[30%] w-[96vw] max-h-[44svh] -translate-x-1/2 -translate-y-1/2 wide:left-[68%] wide:top-1/2 wide:max-h-[90svh] wide:w-[62vw]"
-      >
-        <defs>
-          <radialGradient id="sf-haze" cx="0.5" cy="0.55" r="0.5">
-            <stop offset="0" stopColor="#F1A6D6" stopOpacity="0.38" />
-            <stop offset="0.45" stopColor="#F59A7A" stopOpacity="0.16" />
-            <stop offset="0.8" stopColor="#B9B4E6" stopOpacity="0.07" />
-            <stop offset="1" stopColor="#0E0B14" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="sf-bands" x1="0" y1="0" x2="0" y2="1" gradientTransform="rotate(22 0.5 0.5)">
-            <stop offset="0" stopColor="#D5D0F1" />
-            <stop offset="0.18" stopColor="#FCEEA8" />
-            <stop offset="0.3" stopColor="#F7CFDB" />
-            <stop offset="0.42" stopColor="#FCEEA8" />
-            <stop offset="0.55" stopColor="#F1A6D6" />
-            <stop offset="0.66" stopColor="#FCEEA8" />
-            <stop offset="0.8" stopColor="#F7CFDB" />
-            <stop offset="1" stopColor="#D5D0F1" />
-          </linearGradient>
-          <radialGradient id="sf-shade" cx="0.72" cy="0.28" r="0.95">
-            <stop offset="0.35" stopColor="#0E0B14" stopOpacity="0" />
-            <stop offset="0.85" stopColor="#0E0B14" stopOpacity="0.88" />
-          </radialGradient>
-          <linearGradient id="sf-ring" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#F1A6D6" />
-            <stop offset="0.5" stopColor="#FCEEA8" />
-            <stop offset="1" stopColor="#F1A6D6" />
-          </linearGradient>
-        </defs>
-        <circle cx="200" cy="205" r="200" fill="url(#sf-haze)" />
-        <g transform="rotate(-22 200 200)" fill="none" stroke="url(#sf-ring)">
-          <path d="M18 200 A182 48 0 0 1 382 200" strokeWidth="14" strokeOpacity="0.55" />
-          <path d="M40 200 A160 42 0 0 1 360 200" strokeWidth="6" strokeOpacity="0.35" />
-        </g>
-        <circle cx="200" cy="200" r="86" fill="url(#sf-bands)" />
-        <circle cx="200" cy="200" r="86" fill="url(#sf-shade)" />
-        <circle cx="200" cy="200" r="86" fill="none" stroke="#F1A6D6" strokeOpacity="0.35" strokeWidth="1.5" />
-        <g transform="rotate(-22 200 200)" fill="none" stroke="url(#sf-ring)">
-          <path d="M382 200 A182 48 0 0 1 18 200" strokeWidth="14" strokeOpacity="0.7" />
-          <path d="M360 200 A160 42 0 0 1 40 200" strokeWidth="6" strokeOpacity="0.45" />
-        </g>
-      </svg>
+    <div
+      aria-hidden="true"
+      data-saturn-fallback=""
+      className="pointer-events-none absolute inset-0 overflow-hidden [--fx:50%] [--fy:30%] wide:[--fx:68%] wide:[--fy:50%]"
+    >
+      <div className="absolute left-[var(--fx)] top-[var(--fy)] aspect-square w-[min(36vw,17svh)] -translate-x-1/2 -translate-y-1/2 wide:w-[min(23vw,40svh)]">
+        {/* ring, back half (behind the planet) */}
+        <div
+          className="absolute left-1/2 top-1/2 h-[60%] w-[230%] -translate-x-1/2 -translate-y-1/2 rotate-[-22deg] [clip-path:inset(0_0_50%_0)]"
+          style={{ backgroundImage: RING }}
+        />
+        <div className="absolute inset-0 rounded-full shadow-[0_0_60px_rgb(241_166_214/0.45)]" style={{ backgroundImage: PLANET }} />
+        {/* ring, front half */}
+        <div
+          className="absolute left-1/2 top-1/2 h-[60%] w-[230%] -translate-x-1/2 -translate-y-1/2 rotate-[-22deg] [clip-path:inset(50%_0_0_0)]"
+          style={{ backgroundImage: RING }}
+        />
+      </div>
+      {/* the membrane: blurred and milky, clearer where the planet presses against it */}
+      <div className="absolute inset-0 bg-[rgb(var(--veil)/0.4)] backdrop-blur-[6px] [mask-image:radial-gradient(circle_at_var(--fx)_var(--fy),transparent_0,transparent_7vmin,black_24vmin)]" />
     </div>
   );
 }

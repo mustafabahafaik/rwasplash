@@ -1,47 +1,154 @@
 @import "tailwindcss";
 
-/* Design tokens. One dark theme for the whole site. */
-:root {
-  --ink: #0e0b14; /* background, a night black leaning violet */
-  --pink: #f1a6d6; /* Pantone 940 C "Pink Topaz", approximate */
-  --butter: #fceea8; /* Pantone 938 C, approximate */
-  --butter-hi: #fff6cc; /* hover state of butter buttons */
-  --lavender: #b9b4e6; /* cool side of the haze */
-  --haze-orange: #f59a7a; /* warm side of the haze */
+/*
+ * Design tokens, two themes. Light is the default (set on <html> by the inline script in layout.tsx
+ * before the first paint); dark keeps the original night palette.
+ * --pink / --butter / --gold are surface colors; text accents use --pink-strong / --gold-text,
+ * which meet WCAG AA on the theme background.
+ */
+:root:not([data-theme="dark"]) {
+  --bg: #faf7f2; /* pearl white */
+  --bg-glow-1: rgb(252 238 168 / 0.25); /* butter, top right */
+  --bg-glow-2: rgb(241 166 214 / 0.18); /* pink, bottom left */
+  --text: #1b1622;
+  --muted: #6e6779;
+  --ink: #1b1622; /* the darkest color of the theme */
+  --pink: #f1a6d6;
+  --pink-strong: #b8367f; /* text accents: 5.1:1 on --bg (#d9559f is 3.4:1, large text only) */
+  --butter: #fceea8;
+  --butter-hi: #fff6cc;
+  --gold: #c9a227;
+  --gold-text: #9c7a12; /* 3.8:1 on --bg, for large display text */
+  --lavender: #b9b4e6;
+  --haze-orange: #f59a7a;
+  --work-from: #d9559f; /* "work" gradient in the headline (large text, >= 3:1) */
+  --work-to: #9c7a12;
+  --primary: #1b1622;
+  --primary-hi: #2e2638;
+  --on-primary: #fceea8;
+  --secondary: #ffffff;
+  --card: #ffffff;
+  --line: #e7e0ea;
+  --shadow-soft: 0 1px 2px rgb(27 22 34 / 0.06), 0 6px 18px rgb(217 85 159 / 0.12);
+  --shadow-card: 0 1px 2px rgb(27 22 34 / 0.04), 0 8px 24px rgb(27 22 34 / 0.05);
+  --veil: 250 247 242; /* the background as r g b, for legibility gradients */
+  --focus: #b8367f;
+  color-scheme: light;
+
+  /* Tailwind's neutral scale, flipped for a light page: low numbers are dark text, high numbers light
+     surfaces. Every text step meets AA on white and on --bg. */
+  --color-neutral-100: #1b1622;
+  --color-neutral-200: #2a2433;
+  --color-neutral-300: #3b3445;
+  --color-neutral-400: #575062;
+  --color-neutral-500: #6e6779;
+  --color-neutral-600: #716a7c;
+  --color-neutral-700: #cfc6d4;
+  --color-neutral-800: #e7e0ea;
+  --color-neutral-900: #f3eef3;
+  --color-neutral-950: #ffffff;
+  /* status colors flipped the same way: dark text on pale fills */
+  --color-red-200: oklch(39.6% 0.141 25.723);
+  --color-red-300: oklch(44.4% 0.177 26.899);
+  --color-red-400: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(80.8% 0.114 19.571);
+  --color-red-900: oklch(88.5% 0.062 18.334);
+  --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-amber-200: oklch(41.4% 0.112 45.904);
+  --color-amber-300: oklch(47.3% 0.137 46.201);
+  --color-amber-400: oklch(50% 0.15 48);
+  --color-amber-700: oklch(80% 0.15 80);
+  --color-amber-800: oklch(87.9% 0.169 91.605);
+  --color-amber-900: oklch(92.4% 0.12 95.746);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-emerald-100: oklch(26.2% 0.051 172.552);
+  --color-emerald-200: oklch(37.8% 0.077 168.94);
+  --color-emerald-300: oklch(43.2% 0.095 166.913);
+  --color-emerald-400: oklch(48% 0.11 165.612);
+  --color-emerald-800: oklch(84.5% 0.143 164.978);
+  --color-emerald-900: oklch(90.5% 0.093 164.15);
+  --color-emerald-950: oklch(97.9% 0.021 166.113);
+}
+
+[data-theme="dark"] {
+  --bg: #0e0b14; /* night black leaning violet */
+  --bg-glow-1: transparent;
+  --bg-glow-2: transparent;
   --text: #f7f3fa;
   --muted: #a9a3b8;
+  --ink: #0e0b14;
+  --pink: #f1a6d6; /* Pantone 940 C "Pink Topaz", approximate */
+  --pink-strong: #f1a6d6;
+  --butter: #fceea8; /* Pantone 938 C, approximate */
+  --butter-hi: #fff6cc;
+  --gold: #fceea8;
+  --gold-text: #fceea8;
+  --lavender: #b9b4e6;
+  --haze-orange: #f59a7a;
+  --work-from: #f1a6d6;
+  --work-to: #fceea8;
+  --primary: #fceea8;
+  --primary-hi: #fff6cc;
+  --on-primary: #0e0b14;
+  --secondary: transparent;
+  --card: transparent;
+  --line: #262626;
+  --shadow-soft: none;
+  --shadow-card: none;
+  --veil: 14 11 20;
+  --focus: #fceea8;
+  color-scheme: dark;
 
-  --background: var(--ink);
-  --foreground: var(--text);
+  /* the default greys at 500/600 are below 4.5:1 on the night background; lift them to AA */
+  --color-neutral-500: #8a8497;
+  --color-neutral-600: #827c90;
 }
 
 /* Wide layout of the landing: a desktop-like viewport, not a portrait tablet. Matches scene.ts. */
 @custom-variant wide (@media (min-width: 768px) and (min-aspect-ratio: 9/10));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-bg: var(--bg);
   --color-ink: var(--ink);
   --color-pink: var(--pink);
+  --color-pink-strong: var(--pink-strong);
   --color-butter: var(--butter);
   --color-butter-hi: var(--butter-hi);
+  --color-gold: var(--gold);
   --color-lavender: var(--lavender);
   --color-haze-orange: var(--haze-orange);
   --color-text: var(--text);
   --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hi: var(--primary-hi);
+  --color-on-primary: var(--on-primary);
+  --color-secondary: var(--secondary);
+  --color-card: var(--card);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-card: var(--shadow-card);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-serif: var(--font-instrument-serif);
 }
 
+/* Cards: white with a thin border and a soft shadow in light, outlined only in dark. */
+@utility card {
+  background-color: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
 html {
-  color-scheme: dark;
-  background: var(--ink);
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 70% 60% at 100% 0%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 0% 100%, var(--bg-glow-2), transparent 70%);
+  background-attachment: fixed;
+  transition: background-color 0.35s ease;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  color: var(--text);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -60,7 +167,7 @@ h2.font-medium:not(.text-sm) {
 
 /* Visible keyboard focus everywhere. */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--butter);
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -68,4 +175,10 @@ h2.font-medium:not(.text-sm) {
 ::selection {
   background: color-mix(in srgb, var(--pink) 45%, transparent);
   color: var(--text);
+}
+
+/* Theme toggle: show the icon of the theme you would switch to. */
+[data-theme="dark"] .theme-icon-dark,
+:root:not([data-theme="dark"]) .theme-icon-light {
+  display: none;
 }

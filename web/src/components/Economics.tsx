@@ -8,7 +8,7 @@ function Table({ title, head, rows }: { title: string; head: [string, string, st
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-medium text-neutral-300">{title}</h3>
-      <div className="overflow-x-auto rounded-xl border border-neutral-800">
+      <div className="overflow-x-auto card rounded-xl border border-neutral-800">
         <table className="w-full text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr className="border-b border-neutral-800">

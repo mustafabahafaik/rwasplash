@@ -14,13 +14,13 @@ export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: nu
       </defs>
       <g transform="rotate(-20 16 16)">
         {/* back half of the ring (upper arc), behind the planet */}
-        <path d="M1.5 16 A14.5 4.6 0 0 1 30.5 16" fill="none" stroke="#FCEEA8" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M1.5 16 A14.5 4.6 0 0 1 30.5 16" fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
       </g>
       <circle cx="16" cy="16" r="8.6" fill={`url(#${id}-planet)`} />
       <g transform="rotate(-20 16 16)">
         {/* front half (lower arc): an ink gap first so it reads as passing in front */}
-        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="#0E0B14" strokeWidth="3.4" strokeLinecap="round" />
-        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="#FCEEA8" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="var(--bg)" strokeWidth="3.4" strokeLinecap="round" />
+        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
       </g>
     </svg>
   );

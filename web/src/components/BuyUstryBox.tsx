@@ -111,7 +111,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
   const nav = buy ? fromUnits(buy.nav, DECIMALS) : null;
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-5">
       <div>
         <h2 className="text-2xl font-semibold">Buy USTRY from the vault</h2>
         <p className="mt-1 text-sm text-neutral-400">
@@ -217,7 +217,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
           <button
             onClick={submit}
             disabled={!canSubmit}
-            className="rounded-lg bg-butter px-4 py-2 text-sm font-medium text-ink hover:bg-butter-hi disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-primary shadow-soft px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? "Working…" : "Buy USTRY"}
           </button>

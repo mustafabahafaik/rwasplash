@@ -36,16 +36,25 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0E0B14",
-  colorScheme: "dark",
+  themeColor: "#FAF7F2",
+  colorScheme: "light dark",
 };
+
+// Applies the saved theme before the first paint (light by default), so the page never flashes.
+// Kept in step with ThemeToggle.tsx (same storage key).
+const THEME_SCRIPT = `(function(){var d=document.documentElement,t="light";try{var s=localStorage.getItem("rwas-theme");if(s==="dark"||s==="light")t=s}catch(e){}d.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#0E0B14":"#FAF7F2")})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-theme="light"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

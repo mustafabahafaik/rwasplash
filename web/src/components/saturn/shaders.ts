@@ -1,5 +1,8 @@
 // GLSL for the landing Saturn. Colors are sRGB values written straight to the canvas
 // (color management is off for this scene), so they match the CSS tokens.
+// Two passes: planet, ring, haze and sparks go to a half-resolution render target (the world behind
+// the membrane); the membrane is a full-screen sheet in front that shows that target refracted and
+// blurred. Everything is premultiplied alpha over the page background. uDark: 0 light theme, 1 dark.
 
 export const NOISE_2D = /* glsl */ `
 float hash12(vec2 p) {
@@ -84,6 +87,7 @@ const vec3 LAVENDER = vec3(0.725, 0.706, 0.902);
 const vec3 HAZE = vec3(0.961, 0.604, 0.478);
 const vec3 CREAM_PINK = vec3(0.969, 0.812, 0.859);
 const vec3 PALE_LAV = vec3(0.835, 0.815, 0.945);
+const vec3 PEARL_BG = vec3(0.980, 0.969, 0.949);
 `;
 
 // ---------------------------------------------------------------- planet
@@ -110,6 +114,7 @@ uniform float uScale;     // planet radius in world units
 uniform float uRingIn;
 uniform float uRingOut;
 uniform float uFade;      // 0..1, intro brightness
+uniform float uDark;
 varying vec3 vObj;
 varying vec3 vNormalW;
 varying vec3 vWorld;
@@ -150,10 +155,11 @@ void main() {
   vec3 rim = PINK * fres * darkSide * 0.9;          // thin pink rim on the night side only
 
   float lightAmt = diff * (1.0 - 0.72 * ringShadow);
-  vec3 ambient = vec3(0.075, 0.045, 0.11);           // violet night side instead of olive mid-tones
+  // violet night side instead of olive mid-tones; lighter on the light theme
+  vec3 ambient = mix(vec3(0.52, 0.45, 0.55), vec3(0.075, 0.045, 0.11), uDark);
   vec3 lit = col * (0.03 + 1.05 * lightAmt) + ambient * (1.0 - lightAmt) + rim;
   lit += BUTTER * pow(max(ndl, 0.0), 14.0) * 0.06;  // soft sheen
-  gl_FragColor = vec4(mix(INK, lit, uFade), 1.0);
+  gl_FragColor = vec4(mix(mix(PEARL_BG, INK, uDark), lit, uFade), 1.0);
 }
 `;
 
@@ -180,6 +186,7 @@ uniform float uRingOut;
 uniform float uFlareAngle;
 uniform float uFlareAmt;
 uniform float uFade;
+uniform float uDark;
 varying vec2 vLocal;
 varying vec3 vWorld;
 ${COLORS}
@@ -198,7 +205,7 @@ void main() {
 
   vec3 col = mix(BUTTER, PINK, smoothstep(0.1, 1.0, x) * 0.75);
   float light = 0.5 + 0.6 * abs(dot(uRingNormal, uLight));
-  col *= light * (1.0 - 0.88 * shadow);
+  col *= light * (1.0 - mix(0.45, 0.88, uDark) * shadow);
 
   // flare sweeping along the bright outer edge
   float ang = atan(vLocal.y, vLocal.x);
@@ -229,6 +236,7 @@ uniform float uOpen;      // 0 closed .. 1 parted around the planet
 uniform float uRingOpen;  // leads uOpen: the ring edge comes out first
 uniform float uFlareAmt;
 uniform float uWide;      // 1 on wide screens: the haze fills the right half
+uniform float uDark;      // dark theme: smoky haze and beam; light theme: only a pink-butter halo
 ${COLORS}
 ${NOISE_2D}
 void main() {
@@ -289,12 +297,19 @@ void main() {
   vec3 outc = col * alpha;
 
   // bright halo where the planet tears through
-  float halo = exp(-pow((d - 1.13) * 4.0, 2.0)) * (0.45 + 0.9 * smoothstep(0.3, 0.75, n2)) * uOpen;
+  // (even, not clumpy: behind the membrane's blur a bright clump reads as a stray blob)
+  float halo = exp(-pow((d - 1.13) * 4.0, 2.0)) * (0.55 + 0.25 * smoothstep(0.3, 0.75, n2)) * uOpen;
   vec3 haloCol = mix(PINK, BUTTER, clamp(0.5 + dir.y * 0.6 + dir.x * 0.2, 0.0, 1.0));
-  outc += haloCol * halo * (0.2 + 0.3 * uFlareAmt);
-  alpha = clamp(alpha + halo * 0.12, 0.0, 1.0);
+  outc += haloCol * halo * (0.1 + 0.3 * uFlareAmt);
+  alpha = clamp(alpha + halo * 0.08, 0.0, 1.0);
 
-  // faint beam from below toward the planet
+  // light theme: no curtain, only a soft pink-butter halo around the planet
+  float glow = exp(-pow(max(d - 0.96, 0.0) * 1.5, 1.25)) * smoothstep(0.9, 1.03, d) * (0.6 + 0.4 * dens);
+  vec3 glowCol = mix(PINK, BUTTER, clamp(0.45 + dir.y * 0.5 + dir.x * 0.15, 0.0, 1.0));
+  float glowA = glow * 0.42 * smoothstep(0.0, 1.0, uOpen + uRingOpen * 0.4);
+  vec4 lightOut = vec4(glowCol * glowA, glowA);
+
+  // faint beam from below toward the planet (dark theme only)
   vec2 base = vec2(c.x - R * 0.7, -0.05);
   float along = (p.y - base.y) / max(c.y - base.y, 1e-3);
   float lx = mix(base.x, c.x, clamp(along, 0.0, 1.0));
@@ -302,7 +317,7 @@ void main() {
   float beam = exp(-pow((p.x - lx) / wdt, 2.0) * 1.6) * smoothstep(0.0, 0.35, along) * (1.0 - smoothstep(0.72, 1.0, along));
   outc += mix(BUTTER, PINK, 0.45) * beam * (0.35 + 0.9 * n) * 0.11 * uOpen;
 
-  gl_FragColor = vec4(min(outc, vec3(1.0)), alpha);
+  gl_FragColor = mix(lightOut, vec4(min(outc, vec3(1.0)), alpha), uDark);
 }
 `;
 
@@ -334,6 +349,7 @@ void main() {
 `;
 
 export const sparkFragment = /* glsl */ `
+uniform float uDark;
 varying float vAlpha;
 varying float vTint;
 ${COLORS}
@@ -341,7 +357,208 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float a = smoothstep(0.5, 0.0, length(c));
   a *= a;
-  vec3 col = mix(BUTTER, PINK, vTint);
-  gl_FragColor = vec4(col * a * vAlpha * 0.85, 1.0);
+  vec3 dark = mix(BUTTER, PINK, vTint) * a * vAlpha * 0.85;          // added light, alpha untouched
+  float la = a * vAlpha * 0.3;
+  vec3 light = mix(vec3(0.79, 0.63, 0.15), vec3(0.85, 0.33, 0.62), vTint) * la; // gold / pink dots
+  gl_FragColor = mix(vec4(light, la), vec4(dark, 0.0), uDark);
+}
+`;
+
+// ---------------------------------------------------------------- membrane (full screen, in front)
+
+// Height field of the sheet in plane coordinates (world x/y at z = 0), shared by both stages.
+// Returns (height, contact, ridge, height without wrinkles); contact is 1 where the sheet lies on the
+// planet or the ring.
+const MEMBRANE_FIELD = /* glsl */ `
+#define PER_PIXEL (OCTAVES > 3)
+uniform vec2 uPlanet;     // planet center on the plane
+uniform vec2 uPeak;       // top of the dome (follows the pointer a little)
+uniform float uRs;        // planet radius on the plane
+uniform mat2 uRingInv;    // plane -> ring ellipse space (outer edge at r = 1)
+uniform vec2 uRingZ;      // depth direction of the ring in ellipse space: +1 nearest the camera
+uniform float uRingIn;    // inner / outer radius
+uniform float uAd;        // dome push (intro x spring)
+uniform float uAr;        // ring push
+uniform float uTime;
+uniform vec2 uHalf;       // half size of the view on the plane
+uniform vec4 uCalm;       // (axis x, axis y, from, to): the sheet is flat over the copy
+uniform float uPx;        // plane units per drawing-buffer px
+${NOISE_2D}
+float smax(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+  return mix(b, a, h) + k * h * (1.0 - h);
+}
+vec4 membraneField(vec2 q) {
+  float R = uRs;
+  // dome: the planet's nearest point, a gaussian cap with a smoothstep skirt (surface tension)
+  vec2 dv = q - uPeak;
+  float d = length(dv) / R;
+  float dome = 0.55 * exp(-d * d * 0.95) + 0.45 * pow(1.0 - smoothstep(0.0, 2.5, d), 2.0);
+  float domeCore = 1.0 - smoothstep(0.4, 0.92, d);   // clear over the planet face, blurred past its limb
+
+  // ring: a sharp ridge along the outer edge, strongest on the side nearest the camera
+  vec2 e = uRingInv * (q - uPlanet);
+  float r = length(e);
+  vec2 en = e / max(r, 1e-4);
+  vec2 gr = (en * uRingInv);               // gradient of r, plane units
+  float sd = (r - 0.985) / max(length(gr), 1e-4) / R;   // signed distance to the edge, planet radii
+  float front = pow(smoothstep(0.05, 0.95, dot(uRingZ, en)), 1.3);   // the back half never touches the sheet
+#if PER_PIXEL
+  float core = exp(-sd * sd / 0.0021);     // about 0.045 R wide
+#else
+  float core = exp(-sd * sd / 0.0035);     // a little wider: small screens, 2 x 2 px slopes
+#endif
+  float shoulder = exp(-sd * sd / 0.09);
+  float band = smoothstep(uRingIn - 0.02, uRingIn + 0.08, r) * (1.0 - smoothstep(0.95, 1.0, r));
+  float ring = front * (0.75 * core + 0.32 * shoulder + 0.2 * band);
+
+  float hd = dome * 0.8 * uAd;
+  float hr = ring * 0.34 * uAr;
+  float h = smax(hd, hr, 0.06);
+
+  // the sheet sags a little between the ridge and the dome: tension lines
+  float between = smoothstep(0.55, 1.15, d) * (1.0 - smoothstep(1.3, 2.3, d));
+  h -= 0.045 * between * shoulder * front * (1.0 - core) * min(uAd, uAr);
+
+  float hs = h;
+  // stretch wrinkles: fine, directional, only where the sheet is pulled
+  float phi = atan(dv.y, dv.x);
+  float wd = vnoise(vec2(phi * 6.0 + 3.1, d * 0.7 - uTime * 0.03)) - 0.5;
+#if OCTAVES > 3
+  wd += 0.35 * (vnoise(vec2(phi * 13.0 - 1.7, d * 1.4 + uTime * 0.02)) - 0.5);
+#endif
+  float winD = smoothstep(0.78, 1.05, d) * (1.0 - smoothstep(1.2, 1.95, d));
+  float th = atan(e.y, e.x);
+  float wr = vnoise(vec2(th * 24.0, sd * 1.4 + 7.0)) - 0.5;
+  float winR = front * shoulder * (1.0 - core) * smoothstep(0.02, 0.09, abs(sd));
+  h += (wd * winD * 0.012 * uAd + wr * winR * 0.009 * uAr);
+
+  // flat and calm over the copy
+  vec2 uv = 0.5 + 0.5 * q / uHalf;
+  float calm = smoothstep(uCalm.z, uCalm.w, dot(uCalm.xy, uv));
+  h *= calm;
+  hs *= calm;
+
+  float contact = max(domeCore * clamp(uAd, 0.0, 1.0), core * front * clamp(uAr, 0.0, 1.0)) * calm;
+  // where the sheet bends hardest: the ring edge and the line where it leaves the planet
+  float lines = max(core * front * clamp(uAr, 0.0, 1.0), exp(-pow((d - 1.0) / 0.07, 2.0)) * 0.7 * clamp(uAd, 0.0, 1.0));
+  return vec4(h * R, contact, lines * calm, hs * R);
+}
+`;
+
+// Normals: desktop takes finite differences of the field per pixel (three evaluations); phones
+// (fewer octaves) evaluate it once per pixel and take the slope from screen-space derivatives.
+
+export const membraneVertex = /* glsl */ `
+${MEMBRANE_FIELD}
+varying vec2 vQ;
+varying vec3 vWorld;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec2 q = w.xy;
+  float h = membraneField(q).x;
+  // displace toward the camera along the view ray: the sheet bulges forward without sliding on screen
+  vec3 ray = cameraPosition - w.xyz;
+  w.xyz += ray / max(ray.z, 1e-3) * h;
+  vQ = q;
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+export const membraneFragment = /* glsl */ `
+uniform sampler2D uScene;   // the world behind the sheet, premultiplied, with mipmaps
+uniform vec2 uRes;          // drawing buffer, px
+uniform vec2 uSceneTexel;   // 1 / render target size
+uniform float uMaxLod;
+uniform float uFar;         // intro: the planet is far behind, everything is blurred
+uniform float uDark;
+uniform vec3 uLight;
+${COLORS}
+${MEMBRANE_FIELD}
+varying vec2 vQ;
+varying vec3 vWorld;
+
+vec4 sampleScene(vec2 uv, float lod) {
+  // mip level plus a small rotated tap pattern: cheap, and no blocky mip edges
+  float rad = exp2(lod) * 0.75;
+  vec2 t = uSceneTexel * rad;
+  vec4 c = textureLod(uScene, uv, lod) * 0.36;
+  c += textureLod(uScene, uv + vec2( 0.80,  0.35) * t, lod) * 0.16;
+  c += textureLod(uScene, uv + vec2(-0.35,  0.80) * t, lod) * 0.16;
+  c += textureLod(uScene, uv + vec2(-0.80, -0.35) * t, lod) * 0.16;
+  c += textureLod(uScene, uv + vec2( 0.35, -0.80) * t, lod) * 0.16;
+  return c;
+}
+
+void main() {
+  vec2 q = vQ;
+#if PER_PIXEL
+  float eps = uPx * 1.5;
+  vec4 f = membraneField(q);
+  vec2 grad = vec2(0.0);   // with the wrinkles: shading, refraction
+  vec2 gradS = vec2(0.0);  // without: highlights and the milky outline
+  // the slope is practically zero past about 3 planet radii: skip the two extra evaluations there
+  if (length(q - uPlanet) < 3.25 * uRs) {
+    vec4 fx = membraneField(q + vec2(eps, 0.0));
+    vec4 fy = membraneField(q + vec2(0.0, eps));
+    grad = vec2(fx.x - f.x, fy.x - f.x) / eps;
+    gradS = vec2(fx.w - f.w, fy.w - f.w) / eps;
+  }
+#else
+  vec4 f = membraneField(q);
+  vec2 grad = vec2(dFdx(f.x), dFdy(f.x)) / uPx;
+  vec2 gradS = vec2(dFdx(f.w), dFdy(f.w)) / uPx;
+#endif
+  vec3 N = normalize(vec3(-grad, 1.0));
+  vec3 NS = normalize(vec3(-gradS, 1.0));
+  vec3 V = normalize(cameraPosition - vWorld);
+  float slope = length(gradS);
+  float contact = f.y;
+  // stretch: steep or in contact; the sheet is thinner and clearer there
+  float stretch = clamp(slope * 0.9 + contact * 0.75, 0.0, 1.0);
+
+  // refraction and distance blur of the world behind
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 bend = mix(NS.xy, N.xy, 0.3) * (0.004 + 0.012 * stretch) * (1.0 - 0.7 * contact);
+  float lod = mix(uMaxLod * pow(1.0 - contact, 1.6), uMaxLod + 0.6, uFar);
+  vec4 behind = sampleScene(uv - bend, lod);
+
+  // the sheet itself: satin pearl (light) or smoke (dark)
+  float m = vnoise(q * 1.1 / uRs + vec2(uTime * 0.02, -uTime * 0.015));
+  float smoke = vnoise(q * 0.55 / uRs + vec2(-uTime * 0.03, uTime * 0.02)) * 0.6 + m * 0.4;
+  vec3 pearl = mix(vec3(1.0), vec3(0.965, 0.937, 0.961), m);
+  vec3 smokeCol = mix(vec3(0.075, 0.058, 0.10), mix(LAVENDER, HAZE, smoke) * 0.24, smoke * 0.8);
+  vec3 sheet = mix(pearl, smokeCol, uDark);
+
+  float ndl = dot(N, uLight);
+  // form: slopes facing away from the light go a little lavender-grey on light, darker on dark
+  float shade = clamp(0.5 + (ndl - uLight.z) * 1.4, 0.0, 1.0);   // 0.5 where the sheet is flat
+  sheet *= mix(min(1.0, 0.985 + (shade - 0.5) * 0.45), 1.0 + (shade - 0.5) * 0.8, uDark);
+  sheet = mix(sheet, sheet * vec3(0.88, 0.85, 0.96), (1.0 - uDark) * smoothstep(0.1, 0.8, slope) * (1.0 - shade));
+
+  float opacity = mix(0.62, 0.46, uDark) * (1.0 - 0.74 * stretch);
+  float fres = pow(1.0 - clamp(dot(NS, V), 0.0, 1.0), 2.5);
+  opacity += (1.0 - opacity) * fres * 0.55;     // milkier at grazing angles: the dome's outline
+
+  // thin-film colors where the sheet is stretched: pink -> butter -> lavender, faint
+  float film = fract(stretch * 1.4 + slope * 0.35 + m * 0.25 + NS.x * 0.3);
+  vec3 iri = film < 0.33 ? mix(PINK, BUTTER, film * 3.0)
+           : film < 0.66 ? mix(BUTTER, LAVENDER, film * 3.0 - 1.0)
+           : mix(LAVENDER, PINK, film * 3.0 - 2.0);
+  float iriAmt = smoothstep(0.15, 0.8, stretch) * mix(0.16, 0.12, uDark);
+
+  vec3 H = normalize(uLight + V);
+  // highlights only as thin lines: along the ring ridge and where the sheet leaves the planet
+  float spec = pow(max(dot(NS, H), 0.0), 60.0) * smoothstep(0.03, 0.25, slope) * smoothstep(0.08, 0.6, f.z);
+  float rim = fres * smoothstep(0.08, 0.6, slope) + f.z * 0.25;
+  vec3 glint = mix(vec3(1.0), mix(BUTTER, PINK, 0.35), uDark) * (spec * mix(0.06, 0.45, uDark) + rim * mix(0.1, 0.45, uDark));
+
+  vec3 col = mix(sheet, iri, iriAmt);
+  vec3 rgb = col * opacity + behind.rgb * (1.0 - opacity) + glint;
+  float a = opacity + behind.a * (1.0 - opacity);
+  // light theme: glints are a touch of white on a near-white sheet, so add a faint shadow under the ridge too
+  rgb -= (1.0 - uDark) * vec3(0.05, 0.06, 0.03) * smoothstep(0.2, 1.2, slope) * (1.0 - shade) * opacity;
+  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), clamp(a, 0.0, 1.0));
 }
 `;

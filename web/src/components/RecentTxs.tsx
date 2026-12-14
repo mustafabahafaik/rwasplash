@@ -25,7 +25,7 @@ export default function RecentTxs({ txs }: { txs: SessionTx[] }) {
       {txs.length === 0 ? (
         <p className="text-sm text-neutral-600">No transactions yet.</p>
       ) : (
-        <ul className="divide-y divide-neutral-900 rounded-xl border border-neutral-800">
+        <ul className="divide-y divide-neutral-900 card rounded-xl border border-neutral-800">
           {txs.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
               <span className="w-36 text-neutral-300">{t.kind}</span>

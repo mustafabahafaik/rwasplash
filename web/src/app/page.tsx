@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import SaturnStage from "@/components/SaturnStage";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const HOW_IT_WORKS = "https://github.com/mustafabahafaik/rwasplash#how-it-works";
 // horizontal padding of the bar, the copy and the footer, relative to the viewport
@@ -9,38 +10,41 @@ const PAD_X = "px-[clamp(24px,5vw,96px)]";
 export default function Home() {
   return (
     // exactly one screen, no scrolling on the landing
-    <div className="relative isolate flex h-svh w-full flex-col overflow-hidden bg-ink text-text">
+    <div className="relative isolate flex h-svh w-full flex-col overflow-hidden text-text">
       <div className="fixed inset-0 -z-20">
         <SaturnStage />
       </div>
-      {/* keeps the copy readable over the haze: ink from the bottom on phones, from the left on wide screens */}
+      {/* keeps the copy readable over the scene: the background color from the bottom on phones, from the left on wide screens */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-[linear-gradient(to_top,var(--ink)_0%,rgb(14_11_20/0.92)_36%,rgb(14_11_20/0.35)_56%,transparent_70%)] wide:bg-[linear-gradient(to_right,var(--ink)_0%,rgb(14_11_20/0.88)_24%,rgb(14_11_20/0.45)_38%,transparent_50%)]"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[linear-gradient(to_top,rgb(var(--veil))_0%,rgb(var(--veil)/0.92)_36%,rgb(var(--veil)/0.35)_56%,transparent_70%)] wide:bg-[linear-gradient(to_right,rgb(var(--veil)/0.9)_0%,rgb(var(--veil)/0.7)_24%,rgb(var(--veil)/0.3)_38%,transparent_50%)]"
       />
 
       <header className={`flex w-full shrink-0 items-center justify-between gap-4 py-[clamp(16px,2.5svh,32px)] ${PAD_X}`}>
         <Link href="/" aria-label="RWASplash home" className="rounded-md">
           <Logo />
         </Link>
-        <Link
-          href="/app"
-          prefetch={false}
-          className="rounded-full bg-butter px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-butter-hi"
-        >
-          Launch app
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link
+            href="/app"
+            prefetch={false}
+            className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary shadow-soft transition-colors hover:bg-primary-hi"
+          >
+            Launch app
+          </Link>
+        </div>
       </header>
 
       <main className={`flex min-h-0 w-full flex-1 flex-col justify-end pb-4 wide:justify-center wide:pb-0 ${PAD_X}`}>
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-pink">Built on Stellar · Testnet</p>
+          <p className="text-xs uppercase tracking-[0.2em] text-pink-strong">Built on Stellar · Testnet</p>
           <h1 className="mt-[clamp(12px,2svh,24px)] text-[clamp(48px,min(7vw,13svh),128px)] leading-[0.98] tracking-tight">
             <span className="whitespace-nowrap">Put idle Treasuries</span>
             <br />
             <span className="whitespace-nowrap">
               to{" "}
-              <em className="bg-[linear-gradient(100deg,var(--pink),var(--butter))] bg-clip-text pr-[0.08em] text-transparent">
+              <em className="bg-[linear-gradient(100deg,var(--work-from),var(--work-to))] bg-clip-text pr-[0.08em] text-transparent">
                 work
               </em>
               .
@@ -53,7 +57,7 @@ export default function Home() {
             <Link
               href="/app"
               prefetch={false}
-              className="rounded-full bg-butter px-6 py-3 font-medium text-ink transition-colors hover:bg-butter-hi"
+              className="rounded-full bg-primary px-6 py-3 font-medium text-on-primary shadow-soft transition-colors hover:bg-primary-hi"
             >
               Launch app
             </Link>
@@ -61,7 +65,7 @@ export default function Home() {
               href={HOW_IT_WORKS}
               target="_blank"
               rel="noreferrer"
-              className="rounded-full border border-pink/70 px-6 py-3 font-medium text-text transition-colors hover:border-pink hover:bg-pink/10"
+              className="rounded-full border border-pink bg-secondary px-6 py-3 font-medium text-text shadow-soft transition-colors hover:bg-pink/10"
             >
               How it works
             </a>

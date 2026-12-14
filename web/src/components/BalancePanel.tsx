@@ -8,7 +8,7 @@ type Props = { data: Dashboard | null; error: string | null };
 
 function Card({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-neutral-800 p-5">
+    <div className="card rounded-xl border border-neutral-800 p-5">
       <p className="text-sm text-neutral-500">{label}</p>
       <div className="mt-2">{children}</div>
     </div>
