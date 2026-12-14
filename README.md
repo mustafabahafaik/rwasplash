@@ -17,7 +17,7 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 
 </div>
 
-![RWASplash savings app](docs/assets/app.png)
+![RWASplash landing page](docs/assets/landing.png)
 
 > [!WARNING]
 > Hackathon prototype on Stellar **testnet**. Test assets only, no real funds, not audited.
@@ -34,6 +34,8 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 
 ## Try it in 60 seconds
 
+![RWASplash savings app](docs/assets/app.png)
+
 1. Open **[rwasplash.vercel.app/app](https://rwasplash.vercel.app/app)** and choose **Continue with passkey**, or connect any Stellar wallet set to Testnet (Varial, formerly Freighter · xBull · Albedo · LOBSTR · Hana · Rabet).
 2. **Get test USDC**: 1,000 test USDC once a day. Passkey accounts need no trustline; a wallet account approves one USDC trustline first.
 3. **Deposit 100 USDC**: you receive about 100 spUSD vault shares.
@@ -48,11 +50,11 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 
 Tokenized Treasuries already live on Stellar, but they are not working.
 
-![Idle capital meter](docs/assets/landing.png)
+![Idle capital meter on the /usage page](docs/assets/idle-capital.png)
 
 - **Idle capital.** About $11.9M of USTRY is issued on Stellar. Over 90% of it sits in plain accounts; at most 9.5%
   (~$1.1M) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets (Stellar mainnet
-  Horizon, read 2026-12-12). The landing page reads these figures live from Horizon.
+  Horizon, read 2026-12-12). The [/usage page](https://rwasplash.vercel.app/usage) reads these figures live from Horizon.
 - **Unsafe pricing.** On 22 February 2026 a YieldBlox DAO lending pool on Blend V2 lost more than $10M after a single
   trade in the shallow USTRY/USDC market on the Stellar DEX pushed the oracle price from about $1.05 to over $100
   ([BlockSec analysis](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)).
@@ -400,7 +402,8 @@ Judges may open the demo days after the last deploy. This keeps it working on it
 - **Contracts:** Rust, soroban-sdk 28, OpenZeppelin Stellar Contracts (`stellar-tokens` 0.8.0: fungible token,
   total supply, burnable, for spUSD), Stellar Asset Contracts, stellar-cli 28.
 - **Web:** Next.js 16, React 19, Tailwind CSS 4, @stellar/stellar-sdk 17, Stellar Wallets Kit 2.8, Smart Account Kit
-  0.11 (OpenZeppelin smart accounts with passkeys), OpenZeppelin Relayer Channels (fee sponsorship), Vercel.
+  0.11 (OpenZeppelin smart accounts with passkeys), OpenZeppelin Relayer Channels (fee sponsorship), three.js 0.187
+  (landing scene, rendered in a Web Worker on an OffscreenCanvas), Vercel.
 
 ## Team
 

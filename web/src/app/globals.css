@@ -1,26 +1,68 @@
 @import "tailwindcss";
 
+/* Design tokens. One dark theme for the whole site. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ink: #0e0b14; /* background, a night black leaning violet */
+  --pink: #f1a6d6; /* Pantone 940 C "Pink Topaz", approximate */
+  --butter: #fceea8; /* Pantone 938 C, approximate */
+  --butter-hi: #fff6cc; /* hover state of butter buttons */
+  --lavender: #b9b4e6; /* cool side of the haze */
+  --haze-orange: #f59a7a; /* warm side of the haze */
+  --text: #f7f3fa;
+  --muted: #a9a3b8;
+
+  --background: var(--ink);
+  --foreground: var(--text);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-pink: var(--pink);
+  --color-butter: var(--butter);
+  --color-butter-hi: var(--butter-hi);
+  --color-lavender: var(--lavender);
+  --color-haze-orange: var(--haze-orange);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
+  background: var(--ink);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Headings in Instrument Serif (one weight, 400). Unlayered, so it wins over font-semibold utilities. */
+h1,
+h2:not(.text-sm) {
+  font-family: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+/* Card titles were 16px sans; the serif needs a little more size to read the same. */
+h2.font-medium:not(.text-sm) {
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+/* Visible keyboard focus everywhere. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--butter);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--pink) 45%, transparent);
+  color: var(--text);
 }

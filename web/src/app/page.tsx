@@ -1,56 +1,78 @@
 import Link from "next/link";
-import DeadCapitalSection from "@/components/DeadCapitalSection";
-import NavTicker from "@/components/NavTicker";
-import OnChainContracts from "@/components/OnChainContracts";
-import SiteHeader from "@/components/SiteHeader";
+import Logo from "@/components/Logo";
+import SaturnStage from "@/components/SaturnStage";
 
-const steps = [
-  { t: "Sign in with Face ID", d: "A passkey wallet. No seed phrase, no XLM." },
-  { t: "Deposit dollars", d: "Your USDC is put to work in tokenized US Treasuries." },
-  { t: "Withdraw any time", d: "Small amounts instantly; larger ones on a dated queue." },
-];
+const README = "https://github.com/mustafabahafaik/rwasplash#readme";
+const HOW_IT_WORKS = "https://github.com/mustafabahafaik/rwasplash#how-it-works";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-screen w-full min-w-0 max-w-4xl flex-col gap-10 px-4 py-16 sm:px-6">
-      <SiteHeader />
+    <div className="relative isolate flex min-h-svh flex-1 flex-col overflow-hidden bg-ink text-text">
+      <div className="absolute inset-0 -z-20">
+        <SaturnStage />
+      </div>
+      {/* keeps the copy readable over the haze: ink from the left on desktop, from the bottom on mobile */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_top,var(--ink)_0%,rgb(14_11_20/0.92)_38%,rgb(14_11_20/0.35)_58%,transparent_72%)] md:bg-[linear-gradient(to_right,var(--ink)_0%,rgb(14_11_20/0.9)_30%,rgb(14_11_20/0.4)_48%,transparent_62%)]"
+      />
 
-      <header className="flex flex-col gap-4">
-        <p className="text-xs uppercase tracking-widest text-neutral-500">Testnet prototype · not audited</p>
-        <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
-          Your digital dollars shouldn&apos;t sit idle.
-        </h1>
-        <p className="max-w-2xl text-lg text-neutral-400">
-          A savings account backed by tokenized US Treasuries on Stellar, and a
-          distribution layer that turns issued RWAs into capital that is actually used.
-        </p>
-        <NavTicker />
-        <Link
-          href="/app"
-          className="mt-2 w-fit rounded-lg bg-neutral-100 px-5 py-2.5 font-medium text-neutral-900 hover:bg-white"
-        >
-          Start saving
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
+        <Link href="/" aria-label="RWASplash home" className="rounded-md">
+          <Logo />
         </Link>
+        <nav aria-label="Main" className="flex items-center gap-2 text-sm sm:gap-4">
+          <a href={README} target="_blank" rel="noreferrer" className="rounded-md px-2 py-1 text-muted hover:text-text">
+            Docs
+          </a>
+          <Link
+            href="/app"
+            prefetch={false}
+            className="rounded-full bg-butter px-4 py-2 font-medium text-ink transition-colors hover:bg-butter-hi"
+          >
+            Launch app
+          </Link>
+        </nav>
       </header>
 
-      <DeadCapitalSection />
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        {steps.map((s, i) => (
-          <div key={s.t} className="rounded-xl border border-neutral-800 p-5">
-            <p className="text-sm text-neutral-500">{i + 1}</p>
-            <p className="mt-2 font-medium">{s.t}</p>
-            <p className="mt-1 text-sm text-neutral-400">{s.d}</p>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-5 pb-6 pt-[46svh] sm:px-8 md:justify-center md:pb-10 md:pt-0">
+        <div className="max-w-xl">
+          <p className="text-xs uppercase tracking-[0.2em] text-pink">Built on Stellar · Testnet</p>
+          <h1 className="mt-4 text-[clamp(2.9rem,8.5vw,5.75rem)] leading-[0.98] tracking-tight">
+            Put idle Treasuries
+            <br />
+            to{" "}
+            <em className="bg-[linear-gradient(100deg,var(--pink),var(--butter))] bg-clip-text pr-[0.08em] text-transparent">
+              work
+            </em>
+            .
+          </h1>
+          <p className="mt-5 max-w-md text-base text-muted sm:text-lg">
+            A NAV-priced savings vault for tokenized US T-bills. Sign in with a passkey: no wallet, no XLM.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href="/app"
+              prefetch={false}
+              className="rounded-full bg-butter px-6 py-3 font-medium text-ink transition-colors hover:bg-butter-hi"
+            >
+              Launch app
+            </Link>
+            <a
+              href={HOW_IT_WORKS}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full border border-pink/70 px-6 py-3 font-medium text-text transition-colors hover:border-pink hover:bg-pink/10"
+            >
+              How it works
+            </a>
           </div>
-        ))}
-      </section>
+        </div>
+      </main>
 
-      <OnChainContracts />
-
-      <footer className="text-xs text-neutral-500">
-        Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor
-        campaign, not interest. Not available to US persons.
+      <footer className="mx-auto w-full max-w-6xl px-5 pb-5 text-xs text-muted sm:px-8">
+        Testnet demo · no real funds · not audited
       </footer>
-    </main>
+    </div>
   );
 }

@@ -25,7 +25,7 @@ export default function WithdrawPanel({ address, data, onDone }: Props) {
       aria-selected={tab === t}
       onClick={() => setTab(t)}
       className={`rounded-md px-3 py-1 text-sm ${
-        tab === t ? "bg-neutral-100 font-medium text-neutral-900" : "text-neutral-400 hover:text-neutral-200"
+        tab === t ? "bg-butter font-medium text-ink" : "text-neutral-400 hover:text-neutral-200"
       }`}
     >
       {label}

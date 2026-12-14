@@ -217,7 +217,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
           <button
             onClick={submit}
             disabled={!canSubmit}
-            className="rounded-lg bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-butter px-4 py-2 text-sm font-medium text-ink hover:bg-butter-hi disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? "Working…" : "Buy USTRY"}
           </button>

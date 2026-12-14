@@ -169,7 +169,7 @@ export default function QueueForm({ address, data, onDone }: Props) {
       <button
         onClick={submit}
         disabled={!canSubmit}
-        className="rounded-lg bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-lg bg-butter px-4 py-2 text-sm font-medium text-ink hover:bg-butter-hi disabled:cursor-not-allowed disabled:opacity-40"
       >
         {busy ? "Working…" : "Request withdrawal"}
       </button>
@@ -212,7 +212,7 @@ export default function QueueForm({ address, data, onDone }: Props) {
                     type="button"
                     onClick={() => claim(r)}
                     disabled={busy}
-                    className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-40"
+                    className="rounded-md bg-butter px-2 py-0.5 text-xs font-medium text-ink hover:bg-butter-hi disabled:opacity-40"
                   >
                     Claim
                   </button>
