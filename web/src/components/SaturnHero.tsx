@@ -23,12 +23,13 @@ function workerController(worker: Worker): SaturnController {
 }
 
 export default function SaturnHero() {
-  const [fallback, setFallback] = useState(false);
+  // auto: worker when OffscreenCanvas exists; main: the worker failed, draw here; svg: no WebGL at all
+  const [mode, setMode] = useState<"auto" | "main" | "svg">("auto");
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (fallback || !host) return;
+    if (mode === "svg" || !host) return;
     // A fresh canvas per mount: a canvas can be handed to a worker only once (StrictMode mounts twice in dev).
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
@@ -46,7 +47,8 @@ export default function SaturnHero() {
     const show = () => {
       canvas.style.opacity = "1";
     };
-    const fail = () => setFallback(true);
+    const fail = () => setMode("svg");
+    const workerFailed = () => setMode("main"); // a fresh canvas on the main thread, then SVG if that fails too
 
     let ctl: SaturnController | null = null;
     let disposed = false;
@@ -56,10 +58,10 @@ export default function SaturnHero() {
     // Start after the page has loaded and gone idle: the copy is the LCP, the scene fades in after it.
     const start = () => {
       if (disposed) return;
-      if (typeof canvas.transferControlToOffscreen === "function" && typeof Worker !== "undefined") {
+      if (mode === "auto" && typeof canvas.transferControlToOffscreen === "function" && typeof Worker !== "undefined") {
         const worker = new Worker(new URL("./saturn/saturn.worker.ts", import.meta.url), { type: "module" });
-        worker.onmessage = (e: MessageEvent<FromWorker>) => (e.data.type === "shown" ? show() : fail());
-        worker.onerror = fail;
+        worker.onmessage = (e: MessageEvent<FromWorker>) => (e.data.type === "shown" ? show() : workerFailed());
+        worker.onerror = workerFailed;
         const offscreen = canvas.transferControlToOffscreen();
         opts.width = canvas.clientWidth;
         opts.height = canvas.clientHeight;
@@ -122,8 +124,8 @@ export default function SaturnHero() {
       ctl?.dispose();
       canvas.remove();
     };
-  }, [fallback]);
+  }, [mode]);
 
-  if (fallback) return <SaturnFallback />;
+  if (mode === "svg") return <SaturnFallback />;
   return <div ref={hostRef} aria-hidden="true" className="pointer-events-none absolute inset-0" />;
 }

@@ -183,6 +183,7 @@ export function createSaturnScene(
       uOpen: { value: 0 },
       uRingOpen: { value: 0 },
       uFlareAmt: { value: 0 },
+      uWide: { value: 1 },
     },
     vertexShader: fogVertex,
     fragmentShader: fogFragment,
@@ -200,7 +201,48 @@ export function createSaturnScene(
 
   // ---- layout
   const res = fogMat.uniforms.uRes.value as Vector2;
-  const layout = { base: new Vector3(), radius: 1, halfH: 1, pxPerUnit: 1 };
+  const layout = { base: new Vector3(), radius: 1, halfH: 1, pxPerUnit: 1, wide: true };
+
+  // Screen-space box (0..1, y down) of planet + ring for a planet radius R at `base`, at rest (no parallax).
+  const fitQ = new Quaternion();
+  const fitV = new Vector3();
+  const measure = (base: Vector3, R: number) => {
+    tilt.updateMatrix();
+    fitQ.copy(tilt.quaternion);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const add = (v: Vector3) => {
+      v.project(camera);
+      const x = (v.x + 1) / 2, y = (1 - v.y) / 2;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    };
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      add(fitV.set(Math.cos(a) * RING_OUT, 0, Math.sin(a) * RING_OUT).applyQuaternion(fitQ).multiplyScalar(R).add(base));
+      add(fitV.set(Math.cos(a), Math.sin(a), 0).multiplyScalar(R).add(base)); // planet silhouette
+    }
+    return { x0, x1, y0, y1 };
+  };
+  /** Largest radius that meets the target width (fraction of the screen) and stays inside the limits. */
+  const fitRadius = (
+    base: Vector3,
+    lim: { width: number; right: number; top: number; bottom?: number; height?: number },
+  ) => {
+    // the box scales about the planet's own screen position
+    fitV.copy(base).project(camera);
+    const cx = (fitV.x + 1) / 2;
+    const cy = (1 - fitV.y) / 2;
+    let R = 1;
+    for (let i = 0; i < 4; i++) {
+      const b = measure(base, R);
+      let k = lim.width / (b.x1 - b.x0);
+      k = Math.min(k, (lim.right - cx) / (b.x1 - cx), (cx - (1 - lim.right)) / (cx - b.x0));
+      k = Math.min(k, (cy - (1 - lim.top)) / (cy - b.y0));
+      if (lim.bottom) k = Math.min(k, (lim.bottom - cy) / (b.y1 - cy));
+      if (lim.height) k = Math.min(k, lim.height / (b.y1 - b.y0));
+      R *= k;
+    }
+    return R;
+  };
   const resize = (w: number, h: number) => {
     w = Math.max(1, w);
     h = Math.max(1, h);
@@ -210,14 +252,18 @@ export function createSaturnScene(
     const halfH = CAM_Z * TAN_HALF_FOV;
     const halfW = halfH * camera.aspect;
     layout.halfH = halfH;
-    if (camera.aspect >= 0.9) {
-      // desktop: planet right of center, text on the left
-      layout.radius = Math.min(halfH * 0.36, halfW * 0.21);
-      layout.base.set(halfW * 0.44, halfH * 0.02, 0);
+    const wide = w >= 768 && camera.aspect >= 0.9; // same rule as the `wide` CSS variant
+    layout.wide = wide;
+    fogMat.uniforms.uWide.value = wide ? 1 : 0;
+    camera.updateMatrixWorld();
+    if (wide) {
+      // planet centered at 68% / 50%; planet + ring about 57% of the width, never cut at the edges
+      layout.base.set(halfW * 0.36, 0, 0);
+      layout.radius = fitRadius(layout.base, { width: 0.58, right: 0.975, top: 0.9, bottom: 0.9 });
     } else {
-      // mobile: planet on top, behind the text
-      layout.radius = Math.min(halfW * 0.4, halfH * 0.2);
+      // phones and portrait tablets: planet on top, behind the copy
       layout.base.set(0, halfH * 0.4, 0);
+      layout.radius = fitRadius(layout.base, { width: 0.88, right: 0.97, top: 0.97, height: 0.42 });
     }
     renderer.getDrawingBufferSize(res);
     layout.pxPerUnit = res.y / (2 * halfH);

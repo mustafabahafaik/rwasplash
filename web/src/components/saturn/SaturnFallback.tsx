@@ -4,7 +4,7 @@ export default function SaturnFallback() {
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       <svg
         viewBox="0 0 400 400"
-        className="absolute left-1/2 top-[30%] w-[100vw] max-w-[560px] -translate-x-1/2 -translate-y-1/2 md:left-[72%] md:top-1/2 md:w-[52vw] md:max-w-[820px]"
+        className="absolute left-1/2 top-[30%] w-[96vw] max-h-[44svh] -translate-x-1/2 -translate-y-1/2 wide:left-[68%] wide:top-1/2 wide:max-h-[90svh] wide:w-[62vw]"
       >
         <defs>
           <radialGradient id="sf-haze" cx="0.5" cy="0.55" r="0.5">

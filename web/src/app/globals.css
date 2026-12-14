@@ -15,6 +15,9 @@
   --foreground: var(--text);
 }
 
+/* Wide layout of the landing: a desktop-like viewport, not a portrait tablet. Matches scene.ts. */
+@custom-variant wide (@media (min-width: 768px) and (min-aspect-ratio: 9/10));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

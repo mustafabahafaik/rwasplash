@@ -2,55 +2,54 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import SaturnStage from "@/components/SaturnStage";
 
-const README = "https://github.com/mustafabahafaik/rwasplash#readme";
 const HOW_IT_WORKS = "https://github.com/mustafabahafaik/rwasplash#how-it-works";
+// horizontal padding of the bar, the copy and the footer, relative to the viewport
+const PAD_X = "px-[clamp(24px,5vw,96px)]";
 
 export default function Home() {
   return (
-    <div className="relative isolate flex min-h-svh flex-1 flex-col overflow-hidden bg-ink text-text">
-      <div className="absolute inset-0 -z-20">
+    // exactly one screen, no scrolling on the landing
+    <div className="relative isolate flex h-svh w-full flex-col overflow-hidden bg-ink text-text">
+      <div className="fixed inset-0 -z-20">
         <SaturnStage />
       </div>
-      {/* keeps the copy readable over the haze: ink from the left on desktop, from the bottom on mobile */}
+      {/* keeps the copy readable over the haze: ink from the bottom on phones, from the left on wide screens */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_top,var(--ink)_0%,rgb(14_11_20/0.92)_38%,rgb(14_11_20/0.35)_58%,transparent_72%)] md:bg-[linear-gradient(to_right,var(--ink)_0%,rgb(14_11_20/0.9)_30%,rgb(14_11_20/0.4)_48%,transparent_62%)]"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[linear-gradient(to_top,var(--ink)_0%,rgb(14_11_20/0.92)_36%,rgb(14_11_20/0.35)_56%,transparent_70%)] wide:bg-[linear-gradient(to_right,var(--ink)_0%,rgb(14_11_20/0.88)_24%,rgb(14_11_20/0.45)_38%,transparent_50%)]"
       />
 
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
+      <header className={`flex w-full shrink-0 items-center justify-between gap-4 py-[clamp(16px,2.5svh,32px)] ${PAD_X}`}>
         <Link href="/" aria-label="RWASplash home" className="rounded-md">
           <Logo />
         </Link>
-        <nav aria-label="Main" className="flex items-center gap-2 text-sm sm:gap-4">
-          <a href={README} target="_blank" rel="noreferrer" className="rounded-md px-2 py-1 text-muted hover:text-text">
-            Docs
-          </a>
-          <Link
-            href="/app"
-            prefetch={false}
-            className="rounded-full bg-butter px-4 py-2 font-medium text-ink transition-colors hover:bg-butter-hi"
-          >
-            Launch app
-          </Link>
-        </nav>
+        <Link
+          href="/app"
+          prefetch={false}
+          className="rounded-full bg-butter px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-butter-hi"
+        >
+          Launch app
+        </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-5 pb-6 pt-[46svh] sm:px-8 md:justify-center md:pb-10 md:pt-0">
-        <div className="max-w-xl">
+      <main className={`flex min-h-0 w-full flex-1 flex-col justify-end pb-4 wide:justify-center wide:pb-0 ${PAD_X}`}>
+        <div>
           <p className="text-xs uppercase tracking-[0.2em] text-pink">Built on Stellar · Testnet</p>
-          <h1 className="mt-4 text-[clamp(2.9rem,8.5vw,5.75rem)] leading-[0.98] tracking-tight">
-            Put idle Treasuries
+          <h1 className="mt-[clamp(12px,2svh,24px)] text-[clamp(48px,min(7vw,13svh),128px)] leading-[0.98] tracking-tight">
+            <span className="whitespace-nowrap">Put idle Treasuries</span>
             <br />
-            to{" "}
-            <em className="bg-[linear-gradient(100deg,var(--pink),var(--butter))] bg-clip-text pr-[0.08em] text-transparent">
-              work
-            </em>
-            .
+            <span className="whitespace-nowrap">
+              to{" "}
+              <em className="bg-[linear-gradient(100deg,var(--pink),var(--butter))] bg-clip-text pr-[0.08em] text-transparent">
+                work
+              </em>
+              .
+            </span>
           </h1>
-          <p className="mt-5 max-w-md text-base text-muted sm:text-lg">
+          <p className="mt-[clamp(16px,2.5svh,32px)] max-w-[min(30rem,100%)] text-base text-muted wide:max-w-[clamp(26rem,30vw,36rem)] wide:text-[clamp(1.05rem,1.15vw,1.35rem)]">
             A NAV-priced savings vault for tokenized US T-bills. Sign in with a passkey: no wallet, no XLM.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-[clamp(20px,4svh,44px)] flex flex-wrap gap-3">
             <Link
               href="/app"
               prefetch={false}
@@ -70,7 +69,7 @@ export default function Home() {
         </div>
       </main>
 
-      <footer className="mx-auto w-full max-w-6xl px-5 pb-5 text-xs text-muted sm:px-8">
+      <footer className={`w-full shrink-0 pb-[clamp(16px,2.5svh,32px)] pt-3 text-xs text-muted ${PAD_X}`}>
         Testnet demo · no real funds · not audited
       </footer>
     </div>

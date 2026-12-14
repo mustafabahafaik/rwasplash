@@ -228,6 +228,7 @@ uniform float uRingInner; // inner / outer radius
 uniform float uOpen;      // 0 closed .. 1 parted around the planet
 uniform float uRingOpen;  // leads uOpen: the ring edge comes out first
 uniform float uFlareAmt;
+uniform float uWide;      // 1 on wide screens: the haze fills the right half
 ${COLORS}
 ${NOISE_2D}
 void main() {
@@ -254,7 +255,8 @@ void main() {
   // where the haze lives: around the planet and low on the screen
   float near = exp(-max(d - 1.0, 0.0) * 0.38);
   float floorMist = smoothstep(0.55, 0.0, gl_FragCoord.y / uRes.y);
-  float strength = 0.22 + 0.62 * near + 0.3 * floorMist;
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float strength = 0.22 + 0.62 * near + 0.3 * floorMist + uWide * 0.32 * smoothstep(0.3, 0.68, uv.x);
   // piled up where it is pushed: a thick rim just outside the limb
   strength *= 1.0 + 0.45 * exp(-pow((d - 1.3) * 2.2, 2.0)) * uOpen;
   strength = mix(1.15, strength, uOpen);
@@ -275,6 +277,9 @@ void main() {
   float alpha = clamp(dens * strength * (1.0 - 0.94 * clear), 0.0, 1.0) * 0.72;
   // at the start of the intro a thick bank hides the far planet, thinning as the ring breaks through
   alpha = max(alpha, (1.0 - uRingOpen) * (0.55 + 0.35 * dens) * smoothstep(3.2, 0.4, d));
+  // fade softly into ink toward the screen edges
+  float edge = smoothstep(0.0, 0.16, uv.y) * smoothstep(1.0, 0.84, uv.y) * smoothstep(1.0, 0.88, uv.x);
+  alpha *= mix(0.3, 1.0, edge);
 
   float warmth = clamp(near * 0.9 + (w.x - 0.5) * 0.7 + floorMist * 0.3, 0.0, 1.0);
   vec3 warm = mix(HAZE, PINK, smoothstep(0.3, 0.75, n2));
