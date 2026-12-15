@@ -53,8 +53,11 @@ pub enum VaultError {
     BuyCapExceeded = 27,
     /// buy_ustry: the vault holds less USTRY than the purchase needs.
     InsufficientUstry = 28,
-    /// buy_ustry: the oracle publishes a NAV above the vault's buy price
-    /// (a rejected or not yet synced value). Selling now would let the buyer
-    /// redeem at the issuer for a profit paid by the vault's holders.
+    /// No longer returned: buy_ustry stops with `NavPending` on any NAV the
+    /// vault has not accepted. The code stays so the numbers do not shift.
     OracleAbovePrice = 29,
+    /// deposit, withdraw_instant, buy_ustry, fund_epoch: after syncing, the
+    /// oracle still publishes a NAV other than the accepted one (rejected by
+    /// the guards, or waiting for the guardian). Nothing trades until they agree.
+    NavPending = 30,
 }

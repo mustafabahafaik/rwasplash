@@ -45,6 +45,7 @@ export const VAULT_ERRORS: Record<number, string> = {
   27: "Exceeds today's USTRY purchase limit for the vault. Try a smaller amount or come back tomorrow.", // BuyCapExceeded
   28: "The vault does not hold enough USTRY for this purchase. Try a smaller amount.", // InsufficientUstry
   29: "USTRY sales are paused: the price feed shows a value the vault has not accepted.", // OracleAbovePrice
+  30: "Price update pending. Try again in a minute.", // NavPending
 };
 
 /** Stellar Asset Contract (USDC) error codes. */

@@ -29,7 +29,7 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 | **Problem** | About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts (Stellar mainnet Horizon, 2026-12-12). |
 | **Solution** | A savings vault that prices shares only from the issuer NAV, pays small exits instantly, queues large ones fairly, and rewards savers for keeping balances over time. |
 | **Onboarding** | Passkey smart accounts with fees sponsored through OpenZeppelin Channels: a saver never holds XLM. |
-| **Proof** | Live testnet deployment, 60 contract tests including a randomized invariant test, a 12-step end-to-end testnet script, a 9-step passkey script, CI on every push. |
+| **Proof** | Live testnet deployment, 65 contract tests including a randomized invariant test, a 12-step end-to-end testnet script, a 9-step passkey script, CI on every push. |
 | **Track** | DeFi & Savings · Build Your Bridge (Rise In × Stellar Chile × Stellar Türkiye) |
 
 ## Try it in 60 seconds
@@ -88,9 +88,9 @@ sequenceDiagram
     participant E as MockEtherfuse
     participant U as USDC SAC
     participant T as USTRY SAC
-    Note over V,E: Before: anyone calls sync_nav(). The vault reads E.nav() and accepts it only if it passes the NAV guards.
     S->>V: deposit(user, usdc_amount, min_shares)
-    V->>V: check auth, not paused, mode Normal, accepted NAV under 36 h old, at least 1 USDC
+    V->>E: nav(): sync first, accepted only if it passes the NAV guards
+    V->>V: check auth, not paused, mode Normal, oracle shows the accepted NAV (else NavPending), under 36 h old, at least 1 USDC
     V->>U: transfer usdc_amount from saver to vault
     V->>E: nav(): rebalance only if the oracle shows the accepted NAV
     opt buffer above 8% target + 2% band
@@ -117,6 +117,7 @@ Share value comes only from the issuer NAV, and every NAV update must pass these
 | Future timestamp | NAV dated after the vault clock | rejected |
 | Soft drop | more than 50 bps down | accepted, and the vault switches to exit-only (no deposits or buys; exits work) until the admin calls `resume` |
 | Hard drop | more than 500 bps down | rejected; only the guardian can accept a real drop (`guardian_accept_nav`, drops only, band still applies) |
+| Sync first | every deposit, exit, buy, campaign and queue call syncs the NAV before pricing | while the oracle shows a NAV the vault has not accepted: deposits, instant exits, buys and new campaigns revert (`NavPending`); the queue stays open and prices at the lower of the two NAVs |
 | Pause | guardian only | blocks deposits, instant exits, buys and new campaigns, **never** the queue or claims |
 
 Other protections: internal accounting (donations cannot move the share price), virtual shares plus dead shares
@@ -220,15 +221,15 @@ Details: [docs/PASSKEYS.md](docs/PASSKEYS.md) (passkeys and the relay), [docs/TE
 ## Deployed contracts
 
 <!-- CONTRACTS:START -->
-Stellar testnet, deployed 2026-12-12 (ids from [`deployments/testnet.json`](deployments/testnet.json)).
+Stellar testnet, deployed 2026-12-15 (ids from [`deployments/testnet.json`](deployments/testnet.json)).
 
 | Contract | ID | Explorer |
 |---|---|---|
-| RWASplash Vault | `CDSCJG…NNUJD5` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDSCJGCXRCUAHESKJJDQIWI4IGWPNG43ADSYA55XTWTC67BDSTNNUJD5) |
-| spUSD share token (the vault itself) | `CDSCJG…NNUJD5` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDSCJGCXRCUAHESKJJDQIWI4IGWPNG43ADSYA55XTWTC67BDSTNNUJD5) |
-| MockEtherfuse | `CBD6SV…T2HFGN` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBD6SVB4MPX7O5BDSDJ6HIB7KPMTIOXEI6OOYTYKLYRO4D467LT2HFGN) |
-| USDC (SAC, test asset) | `CCK222…44PUSB` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCK22235TXXNCXNERT3EIR6J7UMSJPBB3PML7H6SXI77CTGG2K44PUSB) |
-| USTRY (SAC, test asset) | `CCWSL4…5CH4L2` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCWSL4HW4AS65IZZBW7GQ4G64ERXTUKMA7U3WQOGEDPFFSPNIN5CH4L2) |
+| RWASplash Vault | `CCLPJ5…TXQD2P` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCLPJ5MXLJYRRK3VZIAEJ5TUCZOXANFFTLCZD2XBPLQRSFHELQTXQD2P) |
+| spUSD share token (the vault itself) | `CCLPJ5…TXQD2P` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCLPJ5MXLJYRRK3VZIAEJ5TUCZOXANFFTLCZD2XBPLQRSFHELQTXQD2P) |
+| MockEtherfuse | `CCABND…BNSWEB` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCABNDCU2XKD73VBBOJYAR54LSOIH4ULUCH24PJ6DEPJHK7HVPBNSWEB) |
+| USDC (SAC, test asset) | `CBLAZK…GHJJQM` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBLAZKLIJERDSIQFDEAML2CC435HN4ZV5MISKV43WXEZ2OUFNOGHJJQM) |
+| USTRY (SAC, test asset) | `CCKMLW…K6YPTY` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCKMLW32SYE3L4IKLV3F2BA2WFSMUS33UWIVFF2AVUOHSRH2KOK6YPTY) |
 <!-- CONTRACTS:END -->
 
 ## Economics
@@ -249,8 +250,8 @@ budget returned to the sponsor.
 
 ## Testing
 
-- **60 contract tests**: 58 run in the default build (`mock_etherfuse` 5, vault 53) and 59 with `--features demo`
-  (6 + 53); the demo build swaps two clock tests. Counts from `cargo test -- --list`, 2026-12-12.
+- **65 contract tests**: 63 run in the default build (`mock_etherfuse` 5, vault 58) and 64 with `--features demo`
+  (6 + 58); the demo build swaps two clock tests. Counts from the `cargo test` runs of 2026-12-15.
 - **Randomized invariant test**: `randomized_actions_keep_invariants`, 20 seeds × 60 random steps, checks the
   invariants below after every step.
 - **End-to-end on testnet**: `scripts\e2e-testnet.ps1`, 12 steps against the deployed contracts.
@@ -348,6 +349,7 @@ vault deploy (`scripts\deploy-vault.ps1`) is PowerShell only. `web/.env.example`
 - Share value comes only from the NAV, never from a DEX price.
 - NAV updates are bounded: absolute band, per-day increase cap, drops switch the vault to exit-only, large drops need
   the guardian, and a NAV older than 36 h stops deposits, instant exits, buys and queue processing.
+- An external review found that user actions could use a NAV the vault had not yet synced; fixed by syncing at the start of every user action, with regression tests.
 - The guardian can pause deposits, instant exits, buys and new campaigns, never withdrawal requests, queue
   processing or claims.
 - Internal accounting (token balances are never read for pricing), virtual shares plus dead shares, rounding in the

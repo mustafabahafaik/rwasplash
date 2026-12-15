@@ -7,6 +7,10 @@
 //!   donations cannot move the share price.
 //! - Share value comes only from the last *accepted* NAV. `sync_nav` rejects
 //!   out-of-band values, increases faster than 5 bps/day, and drops > 5 %.
+//! - Every user action that uses the NAV syncs it first. If the oracle still
+//!   shows another NAV (refused, or waiting for the guardian), deposits,
+//!   instant exits, buys and campaigns stop (`NavPending`), and the queue
+//!   prices at the lower of the two, so nobody can act at an outdated price.
 //! - Rounding always favors the vault.
 //! - Immutable: there is no upgrade entry point.
 //!
@@ -353,30 +357,7 @@ impl SavingsVault {
     /// `NavRejected` event is recorded); the last accepted NAV is kept.
     pub fn sync_nav(e: Env) -> SyncResult {
         storage::bump_instance(&e);
-        let cur = storage::nav(&e);
-        let proposed = oracle(&e).nav();
-        if proposed.as_of <= cur.as_of {
-            return SyncResult::Unchanged;
-        }
-
-        match check_nav(&e, &cur, &proposed, now(&e)) {
-            Err(reason) => {
-                NavRejected {
-                    proposed: proposed.nav,
-                    current: cur.nav,
-                    reason,
-                }
-                .publish(&e);
-                SyncResult::Rejected
-            }
-            Ok(soft_drop) => {
-                accept_nav(&e, &cur, &proposed, false);
-                if soft_drop {
-                    set_mode(&e, Mode::ExitOnly);
-                }
-                SyncResult::Accepted
-            }
-        }
+        sync_nav_internal(&e)
     }
 
     /// Guardian escape hatch for a real, large NAV drop (> hard-drop limit),
@@ -415,10 +396,12 @@ impl SavingsVault {
     pub fn deposit(e: Env, user: Address, usdc_amount: i128, min_shares: i128) -> i128 {
         user.require_auth();
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         require_not_paused(&e);
         if storage::mode(&e) != Mode::Normal {
             panic_with_error!(&e, VaultError::ExitOnly);
         }
+        require_nav_settled(&e);
         require_fresh(&e);
         if usdc_amount < CONFIG.min_deposit {
             panic_with_error!(&e, VaultError::BelowMinDeposit);
@@ -445,7 +428,9 @@ impl SavingsVault {
     pub fn withdraw_instant(e: Env, user: Address, shares: i128, min_out: i128) -> i128 {
         user.require_auth();
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         require_not_paused(&e);
+        require_nav_settled(&e);
         require_fresh(&e);
         if shares <= 0 {
             panic_with_error!(&e, VaultError::InvalidAmount);
@@ -509,10 +494,12 @@ impl SavingsVault {
     /// Queue a withdrawal of `shares`. The shares move into the vault's escrow
     /// (burned at settlement) and their current value is recorded as the cap
     /// on the payout. Price-neutral: the value leaves `total_assets` and the
-    /// shares leave the price supply together.
+    /// shares leave the price supply together. The NAV is synced first; while
+    /// the oracle shows one the vault has not accepted, the lower one counts.
     pub fn request_withdraw(e: Env, user: Address, shares: i128) -> u64 {
         user.require_auth();
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         if shares <= 0 {
             panic_with_error!(&e, VaultError::InvalidAmount);
         }
@@ -520,7 +507,12 @@ impl SavingsVault {
         if open.len() >= CONFIG.max_open_requests {
             panic_with_error!(&e, VaultError::TooManyRequests);
         }
-        let value = math::assets_for_shares(&e, shares, active_supply(&e), total_assets(&e));
+        let value = math::assets_for_shares(
+            &e,
+            shares,
+            active_supply(&e),
+            total_assets_at(&e, queue_nav(&e)),
+        );
         if value < CONFIG.min_withdraw_request {
             panic_with_error!(&e, VaultError::BelowMinWithdraw);
         }
@@ -569,16 +561,19 @@ impl SavingsVault {
 
     /// Permissionless. Settles up to `max_items` pending requests in FIFO
     /// order. Payout = min(value at request, value at settlement), where the
-    /// value at settlement prices the escrowed shares like every other share.
+    /// value at settlement prices the escrowed shares like every other share,
+    /// at the lower of the accepted and the oracle NAV (after a sync).
     /// When the liquid buffer is short, USTRY is redeemed at the issuer (only
     /// while the oracle publishes the NAV the vault accepted). Stops at the
     /// first request it cannot pay, so the order is never skipped. Needs a
     /// fresh NAV (the payout is priced with it). Returns the number settled.
     pub fn process_queue(e: Env, max_items: u32) -> u32 {
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         require_fresh(&e);
         let nav = storage::nav(&e).nav;
         let can_redeem = oracle(&e).nav().nav == nav;
+        let low_nav = queue_nav(&e);
         let me = e.current_contract_address();
         let mut q = storage::queue(&e);
         let mut done: u32 = 0;
@@ -592,8 +587,12 @@ impl SavingsVault {
                 }
             };
 
-            let value_now =
-                math::assets_for_shares(&e, r.shares, total_supply(&e), unsettled_assets(&e));
+            let value_now = math::assets_for_shares(
+                &e,
+                r.shares,
+                total_supply(&e),
+                unsettled_assets_at(&e, low_nav),
+            );
             let mut payout = r.value_at_request.min(value_now);
 
             let mut b = storage::book(&e);
@@ -606,9 +605,9 @@ impl SavingsVault {
                 // Rounding lost in this redemption (book value floor vs the
                 // issuer's floor, at most a stroop) is paid by the request
                 // that needed it, never by the remaining holders.
-                let before = unsettled_assets(&e);
+                let before = unsettled_assets_at(&e, nav);
                 redeem_ustry(&e, amount);
-                let loss = (before - unsettled_assets(&e)).max(0);
+                let loss = (before - unsettled_assets_at(&e, nav)).max(0);
                 payout = (payout - loss).max(0);
                 b = storage::book(&e);
                 if payout > math::sub(&e, b.usdc, b.reserved) {
@@ -742,10 +741,12 @@ impl SavingsVault {
     pub fn fund_epoch(e: Env, sponsor: Address, usdc_amount: i128, duration_secs: u64) -> u32 {
         sponsor.require_auth();
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         require_not_paused(&e);
         if storage::mode(&e) != Mode::Normal {
             panic_with_error!(&e, VaultError::ExitOnly);
         }
+        require_nav_settled(&e);
         require_fresh(&e);
         if usdc_amount < CONFIG.min_deposit {
             panic_with_error!(&e, VaultError::BelowMinDeposit);
@@ -826,15 +827,17 @@ impl SavingsVault {
     /// spread stays with the share holders, so the share price never drops.
     /// Daily capped (2 % of total assets, a separate counter from instant
     /// exits). Blocked when paused, in ExitOnly, with a stale NAV, or while
-    /// the oracle publishes a NAV above the buy price. One direction only:
-    /// there is no way to sell USTRY to the vault.
+    /// the oracle publishes a NAV the vault has not accepted. One direction
+    /// only: there is no way to sell USTRY to the vault.
     pub fn buy_ustry(e: Env, buyer: Address, usdc_amount: i128, min_ustry_out: i128) -> i128 {
         buyer.require_auth();
         storage::bump_instance(&e);
+        sync_nav_internal(&e);
         require_not_paused(&e);
         if storage::mode(&e) != Mode::Normal {
             panic_with_error!(&e, VaultError::ExitOnly);
         }
+        require_nav_settled(&e);
         require_fresh(&e);
         if usdc_amount < CONFIG.min_buy {
             panic_with_error!(&e, VaultError::BelowMinBuy);
@@ -842,9 +845,6 @@ impl SavingsVault {
 
         let nav = storage::nav(&e).nav;
         let price = math::buy_price(&e, nav, CONFIG.buy_spread_bps);
-        if oracle(&e).nav().nav > price {
-            panic_with_error!(&e, VaultError::OracleAbovePrice);
-        }
         let out = math::ustry_for_usdc_at_spread(&e, usdc_amount, nav, CONFIG.buy_spread_bps);
         if out <= 0 {
             panic_with_error!(&e, VaultError::ZeroOutput);
@@ -997,16 +997,19 @@ pub(crate) fn now(e: &Env) -> u64 {
 /// Assets not owed to anyone: gross minus settled claims, minus pending
 /// requests (at their request-time value). Never below 0.
 pub(crate) fn total_assets(e: &Env) -> i128 {
+    total_assets_at(e, storage::nav(e).nav)
+}
+
+fn total_assets_at(e: &Env, nav: i128) -> i128 {
     let b = storage::book(e);
-    (unsettled_assets(e) - b.pending).max(0)
+    (unsettled_assets_at(e, nav) - b.pending).max(0)
 }
 
 /// usdc + ustry * nav - reserved: everything that still backs shares,
 /// including the escrowed shares of pending requests.
-fn unsettled_assets(e: &Env) -> i128 {
+fn unsettled_assets_at(e: &Env, nav: i128) -> i128 {
     let b = storage::book(e);
-    let n = storage::nav(e);
-    let gross = math::add(e, b.usdc, math::ustry_value(e, b.ustry, n.nav));
+    let gross = math::add(e, b.usdc, math::ustry_value(e, b.ustry, nav));
     math::sub(e, gross, b.reserved)
 }
 
@@ -1057,6 +1060,49 @@ fn check_nav(e: &Env, cur: &NavData, p: &NavData, now: u64) -> Result<bool, NavR
         cur.nav,
         CONFIG.nav_soft_drop_bps,
     ))
+}
+
+/// `sync_nav` without the instance bump. Runs at the start of every action
+/// that prices something with the NAV.
+fn sync_nav_internal(e: &Env) -> SyncResult {
+    let cur = storage::nav(e);
+    let proposed = oracle(e).nav();
+    if proposed.as_of <= cur.as_of {
+        return SyncResult::Unchanged;
+    }
+
+    match check_nav(e, &cur, &proposed, now(e)) {
+        Err(reason) => {
+            NavRejected {
+                proposed: proposed.nav,
+                current: cur.nav,
+                reason,
+            }
+            .publish(e);
+            SyncResult::Rejected
+        }
+        Ok(soft_drop) => {
+            accept_nav(e, &cur, &proposed, false);
+            if soft_drop {
+                set_mode(e, Mode::ExitOnly);
+            }
+            SyncResult::Accepted
+        }
+    }
+}
+
+/// Call after `sync_nav_internal`: the oracle must publish the accepted NAV.
+/// Otherwise its value was refused or waits for the guardian, and trading at
+/// the accepted price would let the caller profit from the difference.
+fn require_nav_settled(e: &Env) {
+    if oracle(e).nav().nav != storage::nav(e).nav {
+        panic_with_error!(e, VaultError::NavPending);
+    }
+}
+
+/// min(accepted NAV, oracle NAV): what the withdrawal queue prices with.
+fn queue_nav(e: &Env) -> i128 {
+    storage::nav(e).nav.min(oracle(e).nav().nav).max(0)
 }
 
 fn accept_nav(e: &Env, cur: &NavData, p: &NavData, forced: bool) {

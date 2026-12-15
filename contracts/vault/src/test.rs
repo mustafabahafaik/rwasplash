@@ -82,15 +82,11 @@ impl<'a> T<'a> {
         }
         assert_eq!(self.vault.sync_nav(), SyncResult::Accepted);
     }
-    /// Let `days` pass without syncing the vault (oracle NAV value unchanged).
+    /// Let `days` pass without any NAV update from the oracle. Not with
+    /// `demo_advance`: that publishes a NAV, which the next action would sync.
     fn wait_days(&self, days: u32) {
-        #[cfg(feature = "demo")]
-        self.ef.demo_advance(&days, &0);
-        #[cfg(not(feature = "demo"))]
-        {
-            let t = self.env.ledger().timestamp() + days as u64 * DAY;
-            self.env.ledger().set_timestamp(t);
-        }
+        let t = self.env.ledger().timestamp() + days as u64 * DAY;
+        self.env.ledger().set_timestamp(t);
     }
     fn accrued(&self, who: &Address) -> i128 {
         self.vault.user_rewards(who).accrued
@@ -140,7 +136,11 @@ impl<'a> T<'a> {
     }
     /// Oracle publishes `nav` a minute from now (stamped with the oracle clock).
     fn post_nav(&self, nav: i128) {
-        let t = self.env.ledger().timestamp() + 60;
+        self.post_nav_after(60, nav);
+    }
+    /// Oracle publishes `nav` after `secs`; the vault is not synced.
+    fn post_nav_after(&self, secs: u64, nav: i128) {
+        let t = self.env.ledger().timestamp() + secs;
         self.env.ledger().set_timestamp(t);
         self.ef.set_nav(&nav, &self.ef.now());
     }
@@ -168,6 +168,12 @@ impl<'a> T<'a> {
     /// Share price as (total_assets + 1, supply + V).
     fn price(&self) -> (i128, i128) {
         (self.vault.total_assets() + 1, self.active_supply() + V)
+    }
+    /// Same, with the USTRY valued at `nav` instead of the accepted NAV.
+    fn price_at(&self, nav: i128) -> (i128, i128) {
+        let b = self.vault.accounting();
+        let ta = b.usdc + b.ustry * nav / SCALE - b.reserved - b.pending;
+        (ta.max(0) + 1, self.active_supply() + V)
     }
 }
 
@@ -601,10 +607,13 @@ fn attack_nav_1_31_is_rejected() {
     assert_eq!(t.vault.total_assets(), ta);
 
     // While the oracle shows a refused price, the vault never trades with it:
-    // a deposit stays in the buffer instead of buying USTRY at 1.31.
-    let ustry_before = t.vault.accounting().ustry;
-    t.vault.deposit(&u, &(500 * ONE), &0);
-    assert_eq!(t.vault.accounting().ustry, ustry_before);
+    // a deposit is refused instead of buying USTRY at 1.31.
+    let book_before = t.vault.accounting();
+    assert_eq!(
+        t.vault.try_deposit(&u, &(500 * ONE), &0),
+        Err(Ok(err(VaultError::NavPending)))
+    );
+    assert_eq!(t.vault.accounting(), book_before);
     t.check_invariants();
 }
 
@@ -832,9 +841,9 @@ fn queue_is_fifo_and_never_skips() {
     assert!(t.vault.withdraw_request(&id0).value_at_request > buffer);
     assert!(t.vault.withdraw_request(&id1).value_at_request < buffer);
 
-    // Oracle publishes a NAV the vault has not accepted yet: no redemptions,
-    // so id 0 cannot be paid, and id 1 must wait behind it.
-    t.post_nav(NAV0 + 2);
+    // Oracle publishes a NAV the vault refuses: no redemptions, so id 0
+    // cannot be paid, and id 1 must wait behind it.
+    t.post_nav(NAV0 * 110 / 100);
     assert_eq!(t.vault.process_queue(&10), 0);
     assert_eq!(t.vault.queue_info().head, 0);
     assert_eq!(
@@ -844,6 +853,7 @@ fn queue_is_fifo_and_never_skips() {
     t.check_invariants();
 
     // Once the NAV is accepted, USTRY is redeemed and both settle in order.
+    t.post_nav(NAV0 + 2);
     assert_eq!(t.vault.sync_nav(), SyncResult::Accepted);
     assert_eq!(t.vault.process_queue(&1), 1);
     assert_eq!(settled_ids(&t), [id0]);
@@ -1643,7 +1653,7 @@ fn buy_rejects_small_amounts_slippage_and_refused_oracle_price() {
     assert!(!t.vault.buy_info().open);
     assert_eq!(
         t.vault.try_buy_ustry(&buyer, &(100 * ONE), &0),
-        Err(Ok(err(VaultError::OracleAbovePrice)))
+        Err(Ok(err(VaultError::NavPending)))
     );
     // Back to the accepted value: buying works again.
     t.post_nav(NAV0);
@@ -1654,24 +1664,26 @@ fn buy_rejects_small_amounts_slippage_and_refused_oracle_price() {
 
 #[test]
 fn buy_fails_when_the_vault_has_too_little_ustry() {
-    let t = setup();
-    // Oracle shows a slightly lower NAV the vault has not synced yet: the
-    // vault does not invest (it never trades at an unaccepted price), so a
-    // deposit stays all USDC.
-    t.post_nav(NAV0 - 10_000);
-    let whale = t.user(100_000 * ONE);
-    t.vault.deposit(&whale, &(100_000 * ONE), &0);
-    assert_eq!(t.vault.accounting().ustry, 0);
-    assert!(!t.vault.buy_info().open);
+    let (t, _) = setup_with_liquidity();
+    let buyer = t.user(200_000 * ONE);
+    // Buy the full daily cap (2 %) every day, with no rebalance in between,
+    // until the rest of the USTRY is worth less than one day's cap.
+    let mut cap = t.vault.buy_info().remaining_today;
+    while t.vault.preview_buy(&cap) <= t.vault.accounting().ustry {
+        t.vault.buy_ustry(&buyer, &cap, &0);
+        t.next_day();
+        cap = t.vault.buy_info().remaining_today;
+    }
 
-    let buyer = t.user(100 * ONE);
+    let (balance, stats) = (t.usdc().balance(&buyer), t.vault.usage_stats());
+    assert!(stats.buys > 40);
     assert_eq!(
-        t.vault.try_buy_ustry(&buyer, &(100 * ONE), &0),
+        t.vault.try_buy_ustry(&buyer, &cap, &0),
         Err(Ok(err(VaultError::InsufficientUstry)))
     );
     // Nothing moved.
-    assert_eq!(t.usdc().balance(&buyer), 100 * ONE);
-    assert_eq!(t.vault.usage_stats(), UsageStats::default());
+    assert_eq!(t.usdc().balance(&buyer), balance);
+    assert_eq!(t.vault.usage_stats(), stats);
 }
 
 #[test]
@@ -1780,6 +1792,149 @@ fn buy_ustry_needs_the_buyers_authorization() {
     assert!(t.vault.try_buy_ustry(&buyer, &(10 * ONE), &0).is_err());
 }
 
+// ---------------------------------------------------------------- unsynced NAV
+// Regression tests: the oracle already publishes a new NAV, nobody called
+// `sync_nav`, and a user tries to act at the old price.
+
+/// 100,000 USDC vault: `rest` holds 95,000, `b` holds 5,000 (all its shares returned).
+fn setup_front_run<'a>() -> (T<'a>, i128, Address, i128) {
+    let t = setup();
+    let rest = t.user(95_000 * ONE);
+    let b = t.user(5_000 * ONE);
+    let s_rest = t.vault.deposit(&rest, &(95_000 * ONE), &0);
+    let s_b = t.vault.deposit(&b, &(5_000 * ONE), &0);
+    (t, s_rest, b, s_b)
+}
+
+/// Value of a `usdc` position (8 % buffer, 92 % USTRY) after the NAV fell by `drop_bps`.
+fn after_drop(usdc: i128, drop_bps: i128) -> i128 {
+    usdc - usdc * 92 / 100 * drop_bps / 10_000
+}
+
+/// Scenario (a): -4 % is published but not synced. Leaving through the queue
+/// must not push the loss onto the other holders.
+#[test]
+fn unsynced_soft_drop_cannot_be_front_run_through_the_queue() {
+    let (t, s_rest, b, s_b) = setup_front_run();
+    t.post_nav(NAV0 * 96 / 100);
+
+    let id = t.vault.request_withdraw(&b, &s_b);
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let paid = t.vault.claim(&id);
+    assert!(
+        paid <= after_drop(5_000 * ONE, 400) + ONE,
+        "B left with {paid}: the -4 % loss stayed with the others"
+    );
+
+    // The request synced the vault, and the others lost only their own part.
+    assert_eq!(t.vault.nav_info().nav, NAV0 * 96 / 100);
+    assert_eq!(t.vault.mode(), Mode::ExitOnly);
+    assert!(t.vault.value_of(&s_rest) >= after_drop(95_000 * ONE, 400) - ONE);
+    t.check_invariants();
+}
+
+/// Scenario (b): -10 % is refused by the guards and waits for the guardian.
+/// The queue stays open but pays at the lower of the two NAVs.
+#[test]
+fn rejected_hard_drop_cannot_be_front_run_through_the_queue() {
+    let (t, s_rest, b, s_b) = setup_front_run();
+    t.post_nav(NAV0 * 90 / 100);
+
+    let id = t.vault.request_withdraw(&b, &s_b);
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let paid = t.vault.claim(&id);
+    assert!(
+        paid <= after_drop(5_000 * ONE, 1_000) + ONE,
+        "B left with {paid}: the -10 % loss stayed with the others"
+    );
+    assert_eq!(t.vault.nav_info().nav, NAV0, "still refused");
+
+    // Once the guardian accepts the drop, the others lost only their own part.
+    t.vault.guardian_accept_nav();
+    assert!(t.vault.value_of(&s_rest) >= after_drop(95_000 * ONE, 1_000) - ONE);
+    t.check_invariants();
+}
+
+/// Scenario (b), request made before the drop: settlement uses the lower NAV too.
+#[test]
+fn request_before_a_rejected_drop_settles_at_the_lower_nav() {
+    let (t, s_rest, b, s_b) = setup_front_run();
+    let id = t.vault.request_withdraw(&b, &s_b);
+    t.post_nav(NAV0 * 90 / 100);
+
+    assert_eq!(t.vault.process_queue(&10), 1);
+    let paid = t.vault.claim(&id);
+    assert!(
+        paid <= after_drop(5_000 * ONE, 1_000) + ONE,
+        "B left with {paid}"
+    );
+    t.vault.guardian_accept_nav();
+    assert!(t.vault.value_of(&s_rest) >= after_drop(95_000 * ONE, 1_000) - ONE);
+    t.check_invariants();
+}
+
+/// Scenario (c): a rise is published but not synced. Deposit, sync, leave
+/// through the free queue: there must be no risk-free profit.
+#[test]
+fn unsynced_rise_cannot_be_captured_by_deposit_and_queue_exit() {
+    let t = setup();
+    let rest = t.user(50_000 * ONE);
+    t.vault.deposit(&rest, &(50_000 * ONE), &0);
+    let a = t.user(50_000 * ONE);
+
+    // One day later the issuer publishes +4 bps (inside the 5 bps/day limit).
+    t.post_nav_after(DAY, NAV0 + NAV0 * 4 / 10_000);
+    let s = t.vault.deposit(&a, &(50_000 * ONE), &0);
+    t.vault.sync_nav();
+    assert_eq!(t.vault.nav_info().nav, NAV0 + NAV0 * 4 / 10_000);
+    let id = t.vault.request_withdraw(&a, &s);
+    assert_eq!(t.vault.process_queue(&10), 1);
+    t.vault.claim(&id);
+
+    let end = t.usdc().balance(&a);
+    assert!(
+        end <= 50_000 * ONE,
+        "risk-free profit of {} stroops",
+        end - 50_000 * ONE
+    );
+    t.check_invariants();
+}
+
+/// While a refused NAV (up or down) is on the oracle, everything that trades
+/// at the accepted price stops; the queue and claims stay open.
+#[test]
+fn refused_nav_blocks_trading_actions_but_never_the_queue() {
+    for nav in [13_100_000, NAV0 * 90 / 100] {
+        let (t, _, b, s_b) = setup_front_run();
+        let extra = t.user(1_000 * ONE);
+        t.post_nav(nav);
+        let pending = Err(Ok(err(VaultError::NavPending)));
+        assert_eq!(t.vault.try_deposit(&extra, &(100 * ONE), &0), pending);
+        assert_eq!(t.vault.try_buy_ustry(&extra, &(100 * ONE), &0), pending);
+        assert_eq!(
+            t.vault.try_withdraw_instant(&b, &(s_b / 1_000), &0),
+            pending
+        );
+        assert_eq!(
+            t.vault.try_fund_epoch(&extra, &(100 * ONE), &DAY).err(),
+            Some(Ok(err(VaultError::NavPending)))
+        );
+
+        // The queue is open, priced at min(accepted, oracle).
+        let id = t.vault.request_withdraw(&b, &(s_b / 10));
+        assert_eq!(t.vault.process_queue(&10), 1);
+        let fair = 500 * ONE * nav.min(NAV0) / NAV0;
+        assert!(t.vault.claim(&id) >= fair - ONE);
+
+        // The issuer corrects itself: everything works again, no manual sync.
+        t.post_nav(NAV0);
+        t.vault.deposit(&extra, &(100 * ONE), &0);
+        t.vault.buy_ustry(&extra, &(100 * ONE), &0);
+        t.vault.withdraw_instant(&b, &(s_b / 1_000), &0);
+        t.check_invariants();
+    }
+}
+
 // ---------------------------------------------------------------- randomized invariants
 
 /// xorshift64* PRNG: deterministic per seed, no extra dependency.
@@ -1820,10 +1975,11 @@ enum Act {
     SoftDrop,
     FundEpoch,
     TogglePause,
+    UnsyncedNav,
 }
 
 /// Weighted: user actions are common, NAV drops and pauses are rare.
-const ACTS: [Act; 21] = [
+const ACTS: [Act; 24] = [
     Act::Deposit,
     Act::Deposit,
     Act::Deposit,
@@ -1845,6 +2001,9 @@ const ACTS: [Act; 21] = [
     Act::SoftDrop,
     Act::FundEpoch,
     Act::TogglePause,
+    Act::UnsyncedNav,
+    Act::UnsyncedNav,
+    Act::UnsyncedNav,
 ];
 
 const SEEDS: u64 = 20;
@@ -1872,7 +2031,7 @@ fn move_clock(t: &T, days: u32, apr_bps: u32) {
 /// claim ...) are tried with `try_` and skipped; every step is followed by
 /// the invariant checks. `at` records the step for the failure message.
 /// `ok[act]` counts the actions that went through (not refused).
-fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]) {
+fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 13]) {
     let t = setup();
     t.env.cost_estimate().budget().reset_unlimited();
     let mut rng = Rng::new(seed);
@@ -1895,6 +2054,8 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
         let bal = t.shares().balance(&u);
         let paused = t.vault.paused();
         let before = t.price();
+        let nav_before = t.vault.nav_info();
+        let fair_before = t.price_at(nav_before.oracle_nav);
         // Actions that move the NAV may move the price; all others must not lower it.
         let mut nav_moves = false;
         let mut went = true;
@@ -1991,6 +2152,13 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
             }
             Act::AdvanceDays => {
                 nav_moves = true;
+                // The issuer first corrects a NAV the vault refused, so a seed
+                // does not stay blocked for the rest of its run.
+                let _ = t.vault.sync_nav();
+                let n = t.vault.nav_info();
+                if n.oracle_nav != n.nav {
+                    t.post_nav(n.nav);
+                }
                 move_clock(&t, rng.range(1, 7) as u32, 350);
                 // Re-open deposits after a drop now and then (admin), so a seed
                 // does not stay ExitOnly for the rest of its run.
@@ -2001,7 +2169,7 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
             Act::SoftDrop => {
                 nav_moves = true;
                 // 0.1 % to 2 %: below or above the 0.5 % ExitOnly threshold, never a hard drop.
-                let n = t.ef.nav().nav;
+                let n = t.vault.nav_info().nav;
                 t.post_nav(n - n * rng.range(10, 200) / 10_000);
                 let _ = t.vault.sync_nav();
             }
@@ -2025,6 +2193,20 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
                     t.vault.pause();
                 }
             }
+            Act::UnsyncedNav => {
+                // The oracle publishes a new NAV and nobody calls `sync_nav`:
+                // the next user action meets it first.
+                nav_moves = true;
+                let n = t.vault.nav_info().nav;
+                match rng.range(0, 3) {
+                    // a rise and a drop the guards accept
+                    0 => t.post_nav_after(DAY, n + n * rng.range(1, 4) / 10_000),
+                    1 => t.post_nav(n - n * rng.range(10, 400) / 10_000),
+                    // a hard drop and a jump they refuse
+                    2 => t.post_nav(n - n * rng.range(600, 1_200) / 10_000),
+                    _ => t.post_nav(n + n * rng.range(500, 2_000) / 10_000),
+                }
+            }
         }
 
         if went {
@@ -2037,8 +2219,18 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
             assert!(t.vault.user_remaining_today(h) >= 0);
         }
         // Invariant 3: user actions never lower the share price at an unchanged NAV.
+        // An action may sync a waiting NAV first. If it accepted a rise, the
+        // holders keep at least the old price (the performance fee takes 10 % of
+        // the gain). Otherwise the price at the NAV the oracle publishes must not
+        // drop either: nobody acts at an outdated price at the holders' expense.
         if !nav_moves {
-            assert_price_not_lower(before, t.price());
+            let nav_after = t.vault.nav_info().nav;
+            if nav_after >= nav_before.nav {
+                assert_price_not_lower(before, t.price());
+            }
+            if nav_after <= nav_before.nav {
+                assert_price_not_lower(fair_before, t.price_at(nav_before.oracle_nav));
+            }
         }
     }
     let _ = claimed;
@@ -2047,7 +2239,7 @@ fn run_random(seed: u64, at: &core::cell::Cell<(usize, Act)>, ok: &mut [u32; 12]
 #[test]
 fn randomized_actions_keep_invariants() {
     let started = std::time::Instant::now();
-    let mut ok = [0u32; 12];
+    let mut ok = [0u32; 13];
     for seed in 1..=SEEDS {
         let at = core::cell::Cell::new((0usize, Act::Deposit));
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
