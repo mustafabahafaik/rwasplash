@@ -1,21 +1,22 @@
-import type { DeadCapital } from "@/lib/deadCapitalTypes";
+import { utcDateTime } from "@/lib/format";
+import type { IdleCapital } from "@/lib/idleCapitalTypes";
 
 const usd = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const units = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
 /**
- * Issued USTRY on Stellar vs. the part sitting idle in plain accounts (not in
+ * Issued USTRY on Stellar vs. the part outside DeFi, in plain accounts (not in
  * any Soroban contract or AMM pool). Live or snapshot: the badge says which.
  */
-export default function DeadCapitalMeter({ data, loading = false }: { data: DeadCapital; loading?: boolean }) {
+export default function IdleCapitalMeter({ data, loading = false }: { data: IdleCapital; loading?: boolean }) {
   const live = data.source === "live";
   const idleUsd = Math.max(0, data.issuedUsd - data.defiUsd);
   const share = (v: number) => (data.issuedUsd > 0 ? `${((v / data.issuedUsd) * 100).toFixed(1)}%` : "-");
   return (
     <section className="card rounded-2xl border border-neutral-800 p-6 text-text">
       <div className="flex items-center justify-between gap-4">
-        <p className="text-xs uppercase tracking-widest text-neutral-400">Dead capital meter</p>
+        <p className="text-xs uppercase tracking-widest text-neutral-400">Idle capital meter</p>
         <span
           className={`rounded-[2px] border px-2 py-0.5 text-xs ${
             loading
@@ -37,7 +38,7 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
         <div>
           <p className="font-mono text-4xl font-medium text-warn">{share(idleUsd)}</p>
           <p className="mt-1 text-sm text-neutral-400">
-            of it ({usd(idleUsd)}) sits idle in plain accounts, outside any contract or pool
+            of it ({usd(idleUsd)}) sits outside DeFi, in plain accounts
           </p>
         </div>
       </div>
@@ -54,7 +55,7 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
       </p>
       <p className="mt-4 text-xs text-neutral-500">
         {live
-          ? `Read ${new Date(data.asOf).toLocaleString("en-US", { timeZone: "UTC" })} UTC, refreshed every 10 min · USTRY at ~$${data.priceUsd?.toFixed(2)}`
+          ? `Read ${utcDateTime(new Date(data.asOf))}, refreshed every 10 min · USTRY at ~$${data.priceUsd?.toFixed(2)}`
           : `Snapshot ${data.asOf}`}{" "}
         · {data.note} ·{" "}
         <a className="underline" href={data.sourceUrl} target="_blank" rel="noreferrer">

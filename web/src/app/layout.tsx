@@ -32,10 +32,10 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://rwasplash.vercel.app"),
   title: "RWASplash",
   description:
-    "A NAV-priced savings vault for tokenized US T-bills on Stellar. Sign in with a passkey: no wallet, no XLM.",
+    "Deposit USDC and earn tokenized US T-bill returns on Stellar. Sign in with a passkey: no wallet, no seed phrase, no XLM.",
   openGraph: {
-    title: "RWASplash: put idle Treasuries to work",
-    description: "A NAV-priced savings vault for tokenized US T-bills on Stellar (testnet demo).",
+    title: "RWASplash: Treasury yield for your dollars",
+    description: "Tokenized T-bill savings for USDC holders on Stellar (testnet demo).",
     url: "/",
     siteName: "RWASplash",
     type: "website",

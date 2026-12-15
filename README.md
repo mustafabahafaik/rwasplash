@@ -2,7 +2,7 @@
 
 # RWASplash
 
-**Put idle tokenized Treasuries to work on Stellar.**
+**Tokenized T-bill savings for USDC holders on Stellar.**
 
 A NAV-priced savings vault for tokenized US T-bills, with instant exits, a fair withdrawal queue
 and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wallet, no XLM, no seed phrase.
@@ -10,7 +10,7 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 [![CI](https://github.com/mustafabahafaik/rwasplash/actions/workflows/ci.yml/badge.svg)](https://github.com/mustafabahafaik/rwasplash/actions/workflows/ci.yml)
 ![Network](https://img.shields.io/badge/network-Stellar%20testnet-7D00FF)
 ![Contracts](https://img.shields.io/badge/contracts-Soroban%20%28Rust%29-orange)
-![Tests](https://img.shields.io/badge/contract%20tests-60%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/contract%20tests-65%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 **[Live demo](https://rwasplash.vercel.app)** · **3-min video (coming soon)** <!-- VIDEO_LINK --> · **[How it works](#how-it-works)** · **[Contracts](#deployed-contracts)**
@@ -26,7 +26,8 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 
 | | |
 |---|---|
-| **Problem** | About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits idle in plain accounts (Stellar mainnet Horizon, 2026-12-12). |
+| **User** | USDC holders in Latin American Stellar wallets who want dollar T-bill returns without a brokerage, reached through wallets and anchors. |
+| **Problem** | About $11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar, and over 90% of it sits outside DeFi, in plain accounts (Stellar mainnet Horizon, 2026-12-12). |
 | **Solution** | A savings vault that prices shares only from the issuer NAV, pays small exits instantly, queues large ones fairly, and rewards savers for keeping balances over time. |
 | **Onboarding** | Passkey smart accounts with fees sponsored through OpenZeppelin Channels: a saver never holds XLM. |
 | **Proof** | Live testnet deployment, 65 contract tests including a randomized invariant test, a 12-step end-to-end testnet script, a 9-step passkey script, CI on every push. |
@@ -48,11 +49,13 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 
 ## The problem
 
-Tokenized Treasuries already live on Stellar, but they are not working.
+Tokenized Treasuries already live on Stellar, but most of them sit outside DeFi. USTRY earns in a plain account, but it
+can't back loans safely, can't be paid out instantly in small amounts, and savers can't reach it directly without
+per-asset onboarding.
 
 ![Idle capital meter on the /usage page](docs/assets/idle-capital.png)
 
-- **Idle capital.** About $11.9M of USTRY is issued on Stellar. Over 90% of it sits in plain accounts; at most 9.5%
+- **Capital outside DeFi.** About $11.9M of USTRY is issued on Stellar. Over 90% of it sits in plain accounts; at most 9.5%
   (~$1.1M) is held by any Soroban contract or AMM pool, and that figure also counts contract wallets (Stellar mainnet
   Horizon, read 2026-12-12). The [/usage page](https://rwasplash.vercel.app/usage) reads these figures live from Horizon.
 - **Unsafe pricing.** On 22 February 2026 a YieldBlox DAO lending pool on Blend V2 lost more than $10M after a single
@@ -72,7 +75,8 @@ Tokenized Treasuries already live on Stellar, but they are not working.
    treasury and half to the reward reserve.
 3. **Exit.** Small withdrawals are paid instantly from the buffer (10 bps fee, daily caps). Larger ones join a FIFO
    queue that redeems USTRY and pays min(value at request, value at settlement).
-4. **Get rewarded.** Sponsors such as issuers or partners fund time-limited campaigns. Rewards accrue on
+4. **Get rewarded.** Sponsors such as issuers or partners fund time-limited campaigns, shown separately from the
+   return on savings. Rewards accrue on
    balance × time; claimed rewards vest linearly over 90 days. Withdrawing principal forfeits the same share of
    unvested rewards.
 5. **Create usage.** Outside accounts can buy USTRY from the vault at NAV + 15 bps (capped at 2% of assets a day).
@@ -120,6 +124,10 @@ Share value comes only from the issuer NAV, and every NAV update must pass these
 | Sync first | every deposit, exit, buy, campaign and queue call syncs the NAV before pricing | while the oracle shows a NAV the vault has not accepted: deposits, instant exits, buys and new campaigns revert (`NavPending`); the queue stays open and prices at the lower of the two NAVs |
 | Pause | guardian only | blocks deposits, instant exits, buys and new campaigns, **never** the queue or claims |
 
+Pause never blocks the queue, but a hard drop can: until it is accepted, the queue pays only from the USDC buffer, and
+it stops once the last accepted NAV is 36 h old. Large NAV drops need guardian acceptance; a permissionless fallback is
+on the roadmap.
+
 Other protections: internal accounting (donations cannot move the share price), virtual shares plus dead shares
 against inflation attacks, rounding in the vault's favor, daily exit caps (2% of assets, a quarter of that per user),
 overflow checks in release builds, immutable WASM (no upgrade entry point).
@@ -144,7 +152,7 @@ and the interactive calculator on [/usage](https://rwasplash.vercel.app/usage).
 
 ## Why Stellar
 
-- **The asset is already here.** Etherfuse issues USTRY on Stellar; the capital exists, it is just idle.
+- **The asset is already here.** Etherfuse issues USTRY on Stellar; the capital exists, most of it is just outside DeFi.
 - **Stellar Asset Contracts** let Soroban contracts hold and move classic assets such as USDC and USTRY directly.
 - **Passkey smart accounts and OpenZeppelin Channels** remove XLM, seed phrases and trustlines from onboarding.
 - **Fast, low-cost settlement** makes instant small exits practical.
@@ -238,15 +246,34 @@ Stellar testnet, deployed 2026-12-15 (ids from [`deployments/testnet.json`](depl
 |---|---|
 | Yield split | 90% savers · 5% reward reserve · 5% protocol |
 | USDC buffer | 8% of assets |
-| USTRY net yield | 3.5% a year (**assumption**; December 2026 rate not verified; 2025 3-month T-bill average 4.21%) |
-| Saver net yield | ~2.9% base; ~3.4% if held 90+ days during a sponsor campaign |
-| Protocol revenue, on-chain only | ~16 bps of TVL as coded (the exit fee and the buy spread stay with savers) |
-| Protocol revenue, with partnerships | ~46–52 bps of TVL (planning estimate, unsigned) |
-| Break-even TVL | ~$28–34M on-chain only; ~$7–10M with partnerships (at an assumed ~$45–55k a year operating cost) |
+| USTRY yield | 3.5% a year (**assumption**; the [Etherfuse stablebonds page](https://www.etherfuse.com/stablebonds) showed ~3.5% on 2026-12-15) |
+| Saver's estimated return, not guaranteed | ~2.9% a year from NAV: about 83% of what holding USTRY directly returns |
+| Campaign rewards | shown separately; sponsor-funded and time-limited, not part of the ~2.9% |
+| Protocol revenue, on-chain only | ~16 bps of TVL a year (the exit fee and the buy spread stay with savers) |
+| Protocol revenue, with partnerships | ~46–52 bps of TVL a year (planning estimate, unsigned) |
+| Break-even TVL | ~$28–34M on-chain only; ~$9–12M with partnerships (at an assumed ~$45–55k a year operating cost) |
+
+On-chain fees alone need more TVL than all USTRY on Stellar today; the business depends on distribution partnerships.
 
 All figures are assumptions; see [docs/ECONOMICS.md](docs/ECONOMICS.md) for the inputs and the calculation.
-Proposed sponsor pilot (not signed): 90 days, $5k cap in escrow, 0.5 cents per $1 of USTRY held 90+ days, unspent
-budget returned to the sponsor.
+
+Proposed sponsor pilot (not signed): $5,000 streamed over 90 days to all savers in proportion to balance × time
+(≈0.5¢ per $1 at $1M average TVL). Rewards vest over 90 days; withdrawing forfeits the unvested part, in proportion to
+the amount withdrawn. Unspent budget goes back to the sponsor.
+
+## Alternatives
+
+- **[DeFindex](https://www.defindex.io)** (PaltaLabs, Chile): yield aggregator vaults that wallets and fintechs integrate
+  through one API; its strategy list already includes a USDC-in/USDC-out "RWA Yields" source that covers USTRY.
+- **[Blend](https://docs.blend.capital)**: lending pools on Stellar, where the return comes from borrowers and the risk
+  includes how each pool prices collateral (see the YieldBlox pool above).
+- **[Etherfuse direct](https://www.etherfuse.com/stablebonds)**: the best choice if you can do KYC and run a wallet,
+  because you keep the full USTRY yield instead of about 83% of it.
+- **[Franklin BENJI](https://stellar.org/case-studies/franklin-templeton)**: shares of Franklin Templeton's US-registered
+  government money fund on Stellar, bought through Franklin's own app or institutional portal.
+
+**What is different here:** a USDC-in/USDC-out savings contract priced only from NAV, with no lending leg, passkey
+onboarding and instant small exits; it could plug into DeFindex as a strategy.
 
 ## Testing
 
@@ -336,7 +363,8 @@ vault deploy (`scripts\deploy-vault.ps1`) is PowerShell only. `web/.env.example`
 
 | Component | In this demo | On mainnet |
 |---|---|---|
-| USTRY | test asset minted by MockEtherfuse, no KYC | Etherfuse USTRY via the Etherfuse partner API with per-user KYC |
+| USTRY | test asset minted by MockEtherfuse, no KYC | Etherfuse USTRY; in the pilot the operator is the KYB'd customer and the distribution partner KYCs each saver |
+| buy_ustry | open in demo | allowlisted, KYC'd Etherfuse customers only, or disabled |
 | NAV | posted by a nav-updater key, bounded by the vault | Etherfuse NAV plus an independent second source |
 | USDC | test asset | Circle USDC |
 | Time | demo clock (`demo_advance`, demo builds only) | ledger time |
@@ -351,7 +379,7 @@ vault deploy (`scripts\deploy-vault.ps1`) is PowerShell only. `web/.env.example`
   the guardian, and a NAV older than 36 h stops deposits, instant exits, buys and queue processing.
 - An external review found that user actions could use a NAV the vault had not yet synced; fixed by syncing at the start of every user action, with regression tests.
 - The guardian can pause deposits, instant exits, buys and new campaigns, never withdrawal requests, queue
-  processing or claims.
+  processing or claims. Large NAV drops need guardian acceptance; a permissionless fallback is on the roadmap.
 - Internal accounting (token balances are never read for pricing), virtual shares plus dead shares, rounding in the
   vault's favor, overflow checks in release builds, immutable WASM.
 - Passkeys use Smart Account Kit and the OpenZeppelin smart account contracts. `/api/relay` only forwards calls to
@@ -364,9 +392,10 @@ vault deploy (`scripts\deploy-vault.ps1`) is PowerShell only. `web/.env.example`
 ## Compliance and assumptions
 
 - Hackathon prototype on testnet; not a financial product, no investment or legal advice.
-- On mainnet, users become Etherfuse customers through its partner API (their own KYC). A non-custodial, per-user
-  architecture is on the roadmap.
-- Rewards are a fixed, time-limited sponsor budget, not interest.
+- **Custody.** In the pooled pilot the vault contract is the only USTRY holder: the operator is Etherfuse's customer (KYB)
+  and the distribution partner KYCs each saver. A freeze of the vault's USTRY would affect every saver, which is why the
+  pilot caps TVL; per-user accounts are on the roadmap.
+- Any return is an estimate, not guaranteed. Rewards are a fixed, time-limited sponsor budget, shown separately from it.
 - US persons and sanctioned jurisdictions are excluded. Türkiye retail only through a licensed crypto-asset service
   provider; Latin America through local anchors.
 - Still to verify: Etherfuse partner terms, contract-account (smart wallet) support, local licensing.
@@ -395,9 +424,9 @@ Judges may open the demo days after the last deploy. This keeps it working on it
 | Phase | Scope |
 |---|---|
 | Now | Testnet prototype: vault, queue, rewards, passkeys, sponsored fees (done) |
-| Next | External audit and Scout run, Etherfuse partner API on testnet, second NAV source |
+| Next | External audit and Scout run, Etherfuse partner API on testnet, second NAV source, permissionless fallback for large NAV drops |
 | Pilot | Mainnet with capped TVL, 90-day sponsor pilot, multisig admin |
-| Later | Non-custodial per-user architecture, multiple RWA issuers, spUSD as Blend collateral |
+| Later | Non-custodial per-user accounts (each saver their own Etherfuse customer), multiple RWA issuers, DeFindex strategy, spUSD as Blend collateral |
 
 ## Built with
 
@@ -416,4 +445,4 @@ Judges may open the demo days after the last deploy. This keeps it working on it
 
 MIT. See [LICENSE](LICENSE).
 
-<sub>Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor campaign, not interest. Not available to US persons.</sub>
+<sub>Testnet demo; no real funds. Any return is an estimate, not guaranteed. Rewards are a limited sponsor campaign, shown separately from the return. Not available to US persons.</sub>

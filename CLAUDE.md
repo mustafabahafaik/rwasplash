@@ -11,7 +11,8 @@ Build Dec 8-20 2026, **submit by Dec 20 noon** (public GitHub repo linked on eve
 Judges: Stellar Chile, Rise In, SDF, Trustless Work. They want: a working demo, a clear README, a real problem.
 
 ## One-line pitch
-~$11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar and over 90% of it sits idle in plain
+Tokenized T-bill savings for USDC holders on Stellar.
+~$11.9M of tokenized US Treasuries (Etherfuse USTRY) is issued on Stellar and over 90% of it sits outside DeFi, in plain
 accounts: only ~$1.1M (9.5%) is held by any Soroban contract or AMM pool, and Horizon cannot tell how much of that is
 real DeFi rather than contract wallets (mainnet Horizon, 2026-12-12; earlier DefiLlama snapshot showed ~$0 in DeFi).
 We build a savings vault + distribution layer: users deposit USDC (no XLM, no seed phrase planned via passkey),
@@ -138,7 +139,7 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
 9. NAV jump +22% (1.07 -> 1.31) is rejected; demo_advance 30 days at 3.5% APR is accepted
 
 ## Web app (web/)
-- `/` landing: DONE (logo, headline, buttons, three.js Saturn pushing against an elastic membrane, in a Web Worker; an opening logo intro once per session, `/intro?loop=1` loops it for recording). Light theme by default, dark as an option (sun/moon toggle, `rwas-theme` in localStorage, inline head script). Dead capital meter lives at the top of `/usage`.
+- `/` landing: DONE (logo, headline, buttons, three.js Saturn pushing against an elastic membrane, in a Web Worker; an opening logo intro once per session, `/intro?loop=1` loops it for recording). Light theme by default, dark as an option (sun/moon toggle, `rwas-theme` in localStorage, inline head script). Idle capital meter lives at the top of `/usage`.
 - `/app`: connect wallet (Stellar Wallets Kit 2.8 picker, `authModal`: Varial first and default, then xBull, Albedo (web, no
   extension), LOBSTR, Hana, Rabet; wallet id stored with the address. Freighter was renamed Varial on 2026-10-29; UI says
   "Varial (formerly Freighter)". Only Varial reports its network; every wallet signs with the Testnet passphrase), balances in $, deposit, instant withdraw (show
@@ -148,23 +149,26 @@ Unit tests with both contracts registered (register MockEtherfuse in the vault t
   "Attack" -> nav-updater posts NAV 1.31 then `vault.sync_nav` -> show NavRejected.
 - `/usage`: USTRY in the vault, buy_ustry count/volume (RPC getEvents), live meter with snapshot fallback.
 - Economics table + bot ROI table (static, numbers below).
-- UI in English. Footer disclaimer: "Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited
-  sponsor campaign, not interest. Not available to US persons."
+- UI in English. Footer disclaimer: "Testnet demo; no real funds. Any return is an estimate, not guaranteed. Rewards are
+  a limited sponsor campaign, shown separately from the return. Not available to US persons."
 - Contract calls: generate TS bindings with `stellar contract bindings typescript`.
 - Passkey wallet + OpenZeppelin Channels relayer (testnet endpoint) is a **timeboxed experiment (max 3 h)**.
   If it fails, keep the wallet picker. The relayer must sponsor exits too, not only deposits.
 
 ## Economics (for the README / slide; assumptions stated)
-Split of yield: 90% users / 5% growth (rewards) / 5% protocol. Buffer 8%. Assumed USTRY net yield 3.5% (Dec 2026 rate
-not verified; 2025 3-month T-bill average was 4.21%). User net ~2.9% base, ~3.4% if held 90+ days with a sponsor
-campaign. Protocol revenue: ~19-23 bps of TVL on-chain only, ~46-52 bps with partnerships (unsigned). Break-even TVL:
-~$24M on-chain only, ~$7-10M with partnerships. Sponsor offer to Etherfuse: 90-day pilot, $5k cap in escrow, pay
-0.5 cents per $1 of USTRY held 90+ days, unspent budget returned.
+Split of yield: 90% users / 5% growth (rewards) / 5% protocol. Buffer 8%. Assumed USTRY yield 3.5% (source: Etherfuse
+stablebonds page, https://www.etherfuse.com/stablebonds, "~3.5%" on 2026-12-15). Saver's estimated return, not
+guaranteed: ~2.9% from NAV, about 83% of holding USTRY directly; campaign rewards are shown separately. Protocol
+revenue: ~16 bps of TVL on-chain only, ~46-52 bps with partnerships (unsigned). Break-even TVL: ~$28-34M on-chain only,
+~$9-12M with partnerships. On-chain fees alone need more TVL than all USTRY on Stellar today; the
+business depends on distribution partnerships.
+Sponsor offer to Etherfuse: $5,000 streamed over 90 days to all savers in proportion to balance x time (~0.5 cents per $1
+at $1M average TVL). Rewards vest over 90 days; withdrawing forfeits the unvested part (pro rata to the withdrawal).
 Bot ROI: a fixed $5 sign-up bonus pays a bot ~19x (1,000 bot accounts take ~62% of an $8k pool); balance x time rewards
 give zero gain from splitting accounts.
 
 ## Demo (3 min video, English)
-1. Dead capital meter (live, mainnet): "$11.9M issued, over 90% sitting idle in plain accounts".
+1. Idle capital meter (live, mainnet): "$11.9M issued, over 90% outside DeFi".
 2. Deposit 100 USDC (passkey if it works, else Varial (formerly Freighter); Albedo needs no extension).
 3. "+30 days": NAV and balance up, vesting bar moves.
 4. Instant withdraw, remaining daily cap shown.
@@ -191,13 +195,16 @@ Testnet prototype, not audited. Share value comes only from NAV, never from a DE
 lending pool on Blend V2 lost more than $10M after a single trade in the shallow USTRY/USDC market on the Stellar DEX
 pushed the oracle price from about $1.05 to over $100; the Blend contracts worked as designed, the pool priced
 collateral from a market one trade could move; source: BlockSec, https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain). NAV updates are bounded (band, per-day increase cap, drops -> exit-only, 36 h staleness
-blocks deposits/instant exits). Guardian can pause deposits and instant exits, never the queue or claims. Internal
+blocks deposits/instant exits). Guardian can pause deposits and instant exits, never the queue or claims. Large NAV drops
+need guardian acceptance; a permissionless fallback is on the roadmap. Internal
 accounting, virtual shares + dead shares, rounding in the vault's favor. Immutable WASM. Known limitations: single NAV
 source, mocked issuer, unaudited passkey kit, the real USTRY issuer may be able to freeze/claw back.
 
 ### Compliance & Assumptions (draft)
-Hackathon prototype on testnet; not a financial product, no investment or legal advice. Mainnet target: users become
-Etherfuse customers through its partner API (their own KYC); a non-custodial architecture is the roadmap. Rewards are a
-fixed, time-limited sponsor budget, not interest. US persons and sanctioned jurisdictions excluded; Turkiye retail only
+Hackathon prototype on testnet; not a financial product, no investment or legal advice. In the pooled pilot the vault
+contract is the only USTRY holder: the operator is Etherfuse's customer (KYB) and the distribution partner KYCs each
+saver. A freeze of the vault's USTRY would affect every saver, which is why the pilot caps TVL; per-user accounts are on
+the roadmap. Rewards are a fixed, time-limited sponsor budget, shown separately from the estimated return (not
+guaranteed). US persons and sanctioned jurisdictions excluded; Turkiye retail only
 through a licensed crypto-asset service provider; LatAm via local anchors. To verify: Etherfuse partner terms,
 contract-account wallet support, local licensing.

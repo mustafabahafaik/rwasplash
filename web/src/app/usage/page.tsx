@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import BotCalculator from "@/components/BotCalculator";
-import DeadCapitalSection from "@/components/DeadCapitalSection";
+import IdleCapitalSection from "@/components/IdleCapitalSection";
 import Economics from "@/components/Economics";
 import SiteHeader from "@/components/SiteHeader";
 import UsageDashboard from "@/components/UsageDashboard";
+import { DISCLAIMER } from "@/lib/copy";
 import { PAGE_FRAME } from "@/lib/layout";
 
 export const metadata: Metadata = {
@@ -17,13 +18,13 @@ export default function UsagePage() {
 
       <section className="flex flex-col gap-4">
         <div>
-          <h1 className="text-3xl font-semibold">Dead capital on Stellar</h1>
+          <h1 className="text-3xl font-semibold">Idle capital on Stellar</h1>
           <p className="mt-2 max-w-[70ch] text-neutral-400">
-            Tokenized US Treasuries are issued on Stellar, but most of them sit idle in plain accounts. RWASplash
-            turns them into savings and gives outsiders a way to use them.
+            Tokenized US Treasuries are issued on Stellar, but most of them sit outside DeFi, in plain accounts.
+            RWASplash turns them into savings for USDC holders and gives outsiders a way to use them.
           </p>
         </div>
-        <DeadCapitalSection />
+        <IdleCapitalSection />
       </section>
 
       <UsageDashboard />
@@ -33,8 +34,7 @@ export default function UsagePage() {
       <BotCalculator />
 
       <footer className="mt-auto text-xs text-neutral-500">
-        Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor campaign, not interest. Not
-        available to US persons.
+        {DISCLAIMER}
       </footer>
     </main>
   );

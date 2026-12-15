@@ -1,7 +1,7 @@
 // Shape shared by the server loader and the meter components.
 
-export type DeadCapital = {
-  /** "live": read from Stellar mainnet Horizon; "snapshot": data/dead-capital.json. */
+export type IdleCapital = {
+  /** "live": read from Stellar mainnet Horizon; "snapshot": data/idle-capital.json. */
   source: "live" | "snapshot";
   /** ISO date-time (live) or date (snapshot) of the numbers. */
   asOf: string;

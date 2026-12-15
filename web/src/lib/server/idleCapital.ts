@@ -1,11 +1,11 @@
-// "Dead capital on Stellar": how much Etherfuse USTRY exists on Stellar
+// "Idle capital on Stellar": how much Etherfuse USTRY exists on Stellar
 // mainnet and how much of it sits in Soroban contracts or AMM pools.
 // Read from Horizon on the server, cached in memory for 10 minutes. Any
-// Horizon failure falls back to the snapshot in data/dead-capital.json; a
+// Horizon failure falls back to the snapshot in data/idle-capital.json; a
 // failure is never cached, so the next request tries Horizon again.
 import "server-only";
-import snapshot from "@/data/dead-capital.json";
-import type { DeadCapital } from "@/lib/deadCapitalTypes";
+import snapshot from "@/data/idle-capital.json";
+import type { IdleCapital } from "@/lib/idleCapitalTypes";
 
 /**
  * Etherfuse USTRY on Stellar mainnet. Verified 2026-12-12: the issuer
@@ -26,9 +26,9 @@ type HorizonAsset = {
   contracts_amount?: string;
 };
 
-const g = globalThis as typeof globalThis & { __deadCapital?: { at: number; data: DeadCapital } };
+const g = globalThis as typeof globalThis & { __idleCapital?: { at: number; data: IdleCapital } };
 
-export function snapshotDeadCapital(): DeadCapital {
+export function snapshotIdleCapital(): IdleCapital {
   return {
     source: "snapshot",
     asOf: snapshot.asOf,
@@ -46,7 +46,7 @@ const num = (v: string | undefined) => {
   return n;
 };
 
-async function fetchLive(): Promise<DeadCapital> {
+async function fetchLive(): Promise<IdleCapital> {
   const url = `${HORIZON}/assets?asset_code=USTRY&asset_issuer=${USTRY_ISSUER}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
   if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
@@ -82,15 +82,15 @@ async function fetchLive(): Promise<DeadCapital> {
 }
 
 /** Live numbers (cached 10 min), or the snapshot when Horizon fails. */
-export async function getDeadCapital(): Promise<DeadCapital> {
-  const hit = g.__deadCapital;
+export async function getIdleCapital(): Promise<IdleCapital> {
+  const hit = g.__idleCapital;
   if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
   try {
     const data = await fetchLive();
-    g.__deadCapital = { at: Date.now(), data };
+    g.__idleCapital = { at: Date.now(), data };
     return data;
   } catch (e) {
-    console.error("dead capital: Horizon read failed, using the snapshot:", e);
-    return snapshotDeadCapital();
+    console.error("idle capital: Horizon read failed, using the snapshot:", e);
+    return snapshotIdleCapital();
   }
 }

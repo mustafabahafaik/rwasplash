@@ -1,7 +1,7 @@
-// Static economics tables (numbers from CLAUDE.md "Economics"). All are
-// estimates under the stated assumptions, not a forecast.
+// Static economics tables: the same numbers as docs/ECONOMICS.md, the README and
+// CLAUDE.md "Economics". All are estimates under the stated assumptions, not a forecast.
 
-type Row = [string, string, string?];
+type Row = [string, string, React.ReactNode?];
 
 function Table({ title, head, rows }: { title: string; head: [string, string, string?]; rows: Row[] }) {
   const three = head.length === 3 && head[2] !== undefined;
@@ -38,7 +38,12 @@ export default function Economics() {
       <div>
         <h2 className="text-2xl font-semibold">Economics</h2>
         <p className="mt-2 rounded-lg border border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn">
-          Assumes 3.5% USTRY net yield; partnerships are unsigned.
+          Assumes a 3.5% USTRY yield (
+          <a className="underline" href="https://www.etherfuse.com/stablebonds" target="_blank" rel="noreferrer">
+            Etherfuse stablebonds page
+          </a>
+          , ~3.5% on 2026-12-15); partnerships are unsigned. On-chain fees alone need more TVL than all USTRY on
+          Stellar today; the business depends on distribution partnerships.
         </p>
       </div>
       <div className="grid gap-6 sm:grid-cols-2">
@@ -52,19 +57,19 @@ export default function Economics() {
           ]}
         />
         <Table
-          title="Saver net yield (estimate)"
-          head={["Case", "APY", "Notes"]}
+          title="Saver's estimated return, not guaranteed"
+          head={["Part", "Estimate", "Notes"]}
           rows={[
-            ["Base", "~2.9%", "after fees and the 8% cash buffer"],
-            ["Held 90+ days, sponsor campaign", "~3.4%", "campaign rewards on top"],
-            ["Assumed USTRY net yield", "3.5%", "Dec 2026 rate not verified; 2025 3-month T-bill avg 4.21%"],
+            ["From NAV, per year", "~2.9%", "after the fee and the 8% cash buffer"],
+            ["Compared with holding USTRY directly", "~83%", "2.9% of 3.5%: the price of USDC exits and no issuer onboarding"],
+            ["Campaign rewards", "separate", "sponsor-funded and time-limited, not part of the 2.9%"],
           ]}
         />
         <Table
           title="Protocol revenue"
           head={["Scenario", "Per year", "Notes"]}
           rows={[
-            ["On-chain only", "~0.19-0.23% of TVL", "performance fee, exit fees, buy_ustry spread"],
+            ["On-chain only", "~0.16% of TVL", "half of the performance fee; exit fee and buy spread stay with savers"],
             ["With partnerships", "~0.46-0.52% of TVL", "unsigned"],
           ]}
         />
@@ -72,8 +77,8 @@ export default function Economics() {
           title="Break-even TVL"
           head={["Scenario", "TVL", "Notes"]}
           rows={[
-            ["On-chain only", "~$24M", ""],
-            ["With partnerships", "~$7-10M", "unsigned"],
+            ["On-chain only", "~$28-34M", "more than all USTRY on Stellar today (~$11.9M)"],
+            ["With partnerships", "~$9-12M", "unsigned"],
           ]}
         />
       </div>
@@ -81,12 +86,16 @@ export default function Economics() {
         title="Sponsor offer to Etherfuse (90-day pilot)"
         head={["Term", "Value"]}
         rows={[
+          ["Budget", "$5,000"],
           ["Duration", "90 days"],
-          ["Budget", "$5,000 cap, held in escrow"],
-          ["Pays", "0.5 cents per $1 of USTRY held 90+ days"],
           ["Unspent budget", "returned to the sponsor"],
         ]}
       />
+      <p className="max-w-[80ch] text-sm text-neutral-400">
+        $5,000 streamed over 90 days to all savers in proportion to balance × time (≈0.5¢ per $1 at $1M average TVL).
+        Rewards vest over 90 days; withdrawing forfeits the unvested part, in proportion to the amount withdrawn. Not
+        signed.
+      </p>
     </section>
   );
 }

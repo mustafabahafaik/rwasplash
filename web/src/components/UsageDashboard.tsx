@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { config } from "@/lib/config";
 import { friendlyError } from "@/lib/errors";
-import { amount, usd } from "@/lib/format";
+import { amount, usd, utcDateTime } from "@/lib/format";
 import { loadUsage, type VaultUsage } from "@/lib/usage";
 import BuyUstryBox from "./BuyUstryBox";
 
@@ -63,7 +63,7 @@ export default function UsageDashboard() {
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-2xl font-semibold">RWASplash usage (testnet)</h2>
           <span className="text-xs text-neutral-500">
-            {data ? `Updated ${data.updatedAt.toLocaleTimeString("en-US")} · every 15 s` : "Reading testnet…"}
+            {data ? `Updated ${utcDateTime(data.updatedAt)} · every 15 s` : "Reading testnet…"}
           </span>
         </div>
         {error && <p className="text-sm text-danger">Could not read the vault: {error}</p>}

@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PAGE_FRAME } from "@/lib/layout";
 import { config } from "@/lib/config";
+import { DISCLAIMER } from "@/lib/copy";
 import { connectWallet, getStoredAddress, subscribeAddress } from "@/lib/wallet";
 import ArrowRight from "./ArrowRight";
 import { useDashboard } from "@/hooks/useDashboard";
@@ -166,8 +167,7 @@ export default function SavingsApp() {
       )}
 
       <footer className="mt-auto text-xs text-neutral-500">
-        Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor campaign, not interest. Not
-        available to US persons.
+        {DISCLAIMER}
       </footer>
     </main>
   );

@@ -45,3 +45,6 @@ export const spusd = (shares: bigint) => `${shareFmt.format(fromUnits(shares, 10
 
 /** The vault mode as shown to people. */
 export const modeLabel = (mode: "Normal" | "ExitOnly") => (mode === "Normal" ? "Normal" : "Exit-only");
+
+/** The one date format of /usage (and the README): 2026-12-15 15:09 UTC. */
+export const utcDateTime = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
