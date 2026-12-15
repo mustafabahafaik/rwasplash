@@ -24,8 +24,8 @@ const DEMO_APR_BPS = 350;
 const ATTACK_NAV = BigInt(13_100_000);
 /** "+N days" stops above this oracle NAV (the vault's own band ends at 1.50). */
 const MAX_DEMO_NAV = BigInt(13_000_000);
-/** "+N days" stops once the demo clock runs more than this many days ahead of real time. */
-const MAX_DEMO_AHEAD_DAYS = 365;
+/** "+N days" stops once the demo clock is more than 5 years ahead (NAV is then about 1.27, still under MAX_DEMO_NAV). */
+const MAX_DEMO_AHEAD_DAYS = 1_825;
 
 export const demoEnabled = () => process.env.DEMO_MODE?.trim() === "true";
 
