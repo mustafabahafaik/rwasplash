@@ -173,7 +173,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
         <button
           onClick={claim}
           disabled={busy || r.accrued <= ZERO}
-          className="rounded-lg bg-primary shadow-soft px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-[2px] bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:cursor-not-allowed disabled:opacity-40"
         >
           Claim to vesting
         </button>

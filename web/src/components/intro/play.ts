@@ -10,13 +10,15 @@ const STEP = 0.12; // between letters
 const STRIP = 0.1; // a strip rises before its letter unfolds
 const OPEN = 0.45; // one letter unfolding
 const TRACE = 0.25; // the ring trace drawn across a letter
-const PLANET_AT = 1.45;
+const PLANET_AT = 1.35;
 const PLANET = 0.3;
-const RING_AT = 1.62;
+const RING_AT = 1.5;
 const RING = 0.2;
-const RING2_AT = 1.78;
+const RING2_AT = 1.66;
 const RING2 = 0.22;
-const HOLD_END = RING2_AT + RING2 + 0.28; // a short pause with the whole logo
+const SPARKLE_AT = 1.84; // the ✦ by the "a" comes last, with a small glint
+const SPARKLE = 0.34;
+const HOLD_END = 2.3; // then a short pause with the whole logo
 const FLY = 0.7;
 const LOOP_GAP = 1; // /intro?loop=1: blank pause between rounds
 
@@ -162,6 +164,18 @@ export function playIntro(root: HTMLElement, opts: { mode: IntroMode; onDone: ()
         easing: "ease-out",
       }),
     );
+
+    const sparkle = root.querySelector("[data-part=sparkle]");
+    if (sparkle)
+      add(
+        sparkle,
+        [
+          { opacity: 0, transform: "scale(0) rotate(-90deg)", filter: "none" },
+          { opacity: 1, transform: "scale(1.6) rotate(0deg)", filter: "drop-shadow(0 0 0.06em var(--pink))", offset: 0.5 },
+          { opacity: 1, transform: "scale(1) rotate(0deg)", filter: "none" },
+        ],
+        { delay: ms(SPARKLE_AT), duration: ms(SPARKLE), easing: "ease-out" },
+      );
 
     // e: the camera follows the growing word, so what is visible stays centered
     const visible = (t: number) => {

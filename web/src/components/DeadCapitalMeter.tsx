@@ -17,7 +17,7 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs uppercase tracking-widest text-neutral-400">Dead capital meter</p>
         <span
-          className={`rounded-full border px-2 py-0.5 text-xs ${
+          className={`rounded-[2px] border px-2 py-0.5 text-xs ${
             loading
               ? "border-neutral-700 text-neutral-400"
               : live
@@ -30,12 +30,12 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
       </div>
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <div>
-          <p className="text-4xl font-semibold">{usd(data.issuedUsd)}</p>
+          <p className="font-mono text-4xl font-medium">{usd(data.issuedUsd)}</p>
           <p className="mt-1 text-sm text-neutral-400">tokenized US Treasuries (USTRY) issued on Stellar</p>
           {data.units && <p className="mt-1 text-xs text-neutral-600">{units(data.units.supply)} USTRY</p>}
         </div>
         <div>
-          <p className="text-4xl font-semibold text-amber-400">{share(idleUsd)}</p>
+          <p className="font-mono text-4xl font-medium text-amber-400">{share(idleUsd)}</p>
           <p className="mt-1 text-sm text-neutral-400">
             of it ({usd(idleUsd)}) sits idle in plain accounts, outside any contract or pool
           </p>

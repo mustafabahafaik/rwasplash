@@ -1,23 +1,31 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Italiana, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  preload: false,
-});
-
-const instrumentSerif = Instrument_Serif({
-  variable: "--font-instrument-serif",
+// Display: Italiana (thin, high contrast), for headings and the logo word. One weight.
+const display = Italiana({
+  variable: "--font-display-face",
   subsets: ["latin"],
   weight: "400",
-  style: ["normal", "italic"],
+});
+
+// Body, buttons and forms: General Sans by the Indian Type Foundry (Fontshare, ITF Free Font License),
+// self-hosted from app/fonts. Only the two weights the site uses.
+const generalSans = localFont({
+  variable: "--font-sans-face",
+  src: [
+    { path: "./fonts/gs-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/gs-500.woff2", weight: "500", style: "normal" },
+  ],
+  fallback: ["ui-sans-serif", "system-ui", "Segoe UI", "Arial", "sans-serif"],
+});
+
+// Numbers, balances, addresses and contract ids. Not on the landing, so not preloaded.
+const mono = JetBrains_Mono({
+  variable: "--font-mono-face",
+  subsets: ["latin"],
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -52,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
+      className={`${display.variable} ${generalSans.variable} ${mono.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

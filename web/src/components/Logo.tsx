@@ -1,8 +1,10 @@
+import Sparkle from "./Sparkle";
+
 /**
  * RWASplash logo: a small planet (pink to butter gradient) with a thin butter ring tilted -20 degrees,
  * then the word, one span per letter, each letter crossed by a small ring trace (the opening intro draws them).
  * The back half of the ring is drawn before the planet, the front half after it.
- * All sizes are in em of an 18px base, so IntroLogo can render the very same logo larger and fly it into place.
+ * All sizes are in em of a 22px base, so IntroLogo can render the very same logo larger and fly it into place.
  * Server-safe (no hooks); pass a distinct `id` when two marks share a page.
  */
 export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: number | string; id?: string; className?: string }) {
@@ -28,16 +30,16 @@ export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: nu
   );
 }
 
-/** The word, letter by letter: "RWA" in Geist semibold, "Splash" in Instrument Serif italic. */
-export const LOGO_LETTERS = ["R", "W", "A", "S", "p", "l", "a", "s", "h"].map((ch, i) => ({ ch, serif: i >= 3 }));
+/** The word, letter by letter, in the display face. */
+export const LOGO_LETTERS = ["R", "W", "A", "S", "p", "l", "a", "s", "h"].map((ch) => ({ ch }));
+/** The letter that gets the small ✦ beside it (the "a" of Splash). */
+export const SPARKLE_LETTER = 6;
 
 // where each letter's ring trace sits (left and top of the trace box, in % of the letter box), so no two look alike
 const TRACE_AT: ReadonlyArray<readonly [number, number]> = [
   [10, 34], [30, 52], [24, 40], [14, 30], [26, 46], [4, 26], [30, 54], [22, 36], [28, 44],
 ];
 
-export const letterClass = (serif: boolean) =>
-  `relative inline-block ${serif ? "font-serif text-[1.1556em] font-normal italic" : "font-sans font-semibold tracking-tight"}`;
 
 /** A small tilted ring arc across a letter: about 40% of its height long, butter and pink in turn. */
 export function LetterTrace({ i }: { i: number }) {
@@ -51,7 +53,7 @@ export function LetterTrace({ i }: { i: number }) {
       className="pointer-events-none absolute h-[0.14em] w-[0.36em] -rotate-20"
       style={{ left: `${x}%`, top: `${y}%` }}
     >
-      <path data-part="trace" d="M3 3 Q18 15 33 3" pathLength={1} fill="none" stroke={i % 2 ? "var(--pink)" : "var(--butter)"} strokeWidth="4" strokeLinecap="round" />
+      <path data-part="trace" d="M3 3 Q18 15 33 3" pathLength={1} fill="none" stroke={i % 2 ? "var(--pink)" : "var(--butter)"} strokeWidth="2.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -61,9 +63,20 @@ export function LogoWord({ letterExtra }: { letterExtra?: (i: number) => React.R
   return (
     <span className="whitespace-nowrap">
       {LOGO_LETTERS.map((l, i) => (
-        <span key={i} data-letter={i} className={letterClass(l.serif)}>
+        <span key={i} data-letter={i} className="relative inline-block">
           {letterExtra ? letterExtra(i) : l.ch}
           <LetterTrace i={i} />
+          {i === SPARKLE_LETTER && (
+            // a zero-size marker right after the glyph sits on its baseline: the ✦ hangs at x-height, to the right
+            <span aria-hidden="true" className="relative inline-block h-0 w-0">
+              <Sparkle
+                part="sparkle"
+                size="0.3em"
+                color="var(--pink-strong)"
+                className="absolute bottom-[calc(1ex+0.2em)] -left-[0.07em] translate-y-1/2"
+              />
+            </span>
+          )}
         </span>
       ))}
     </span>
@@ -72,8 +85,8 @@ export function LogoWord({ letterExtra }: { letterExtra?: (i: number) => React.R
 
 export default function Logo({ id }: { id?: string }) {
   return (
-    <span data-logo-target="" className="inline-flex items-center gap-[0.4444em] text-[18px] leading-none text-text">
-      <LogoMark size="1.5556em" id={id} />
+    <span data-logo-target="" className="inline-flex items-center gap-[0.3636em] font-display text-[22px] leading-none text-text">
+      <LogoMark size="1.2727em" id={id} />
       <LogoWord />
     </span>
   );

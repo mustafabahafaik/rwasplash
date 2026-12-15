@@ -64,8 +64,8 @@ export default function IntroLogo({ demo }: { demo?: boolean }) {
     >
       <div data-intro-bg="" className="intro-bg absolute inset-0" />
       <div data-intro-group="" className="relative text-[min(11vw,140px)] leading-none text-text">
-        <span data-intro-cam="" className="inline-flex items-center gap-[0.4444em]">
-          <LogoMark size="1.5556em" id="intro-mark" />
+        <span data-intro-cam="" className="inline-flex items-center gap-[0.3636em] font-display">
+          <LogoMark size="1.2727em" id="intro-mark" />
           <LogoWord
             letterExtra={(i) => (
               <>

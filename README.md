@@ -392,7 +392,7 @@ Judges may open the demo days after the last deploy. This keeps it working on it
 
 | Phase | Scope |
 |---|---|
-| Now | Testnet prototype: vault, queue, rewards, passkeys, sponsored fees ✅ |
+| Now | Testnet prototype: vault, queue, rewards, passkeys, sponsored fees (done) |
 | Next | External audit and Scout run, Etherfuse partner API on testnet, second NAV source |
 | Pilot | Mainnet with capped TVL, 90-day sponsor pilot, multisig admin |
 | Later | Non-custodial per-user architecture, multiple RWA issuers, spUSD as Blend collateral |

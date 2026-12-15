@@ -25,12 +25,13 @@
   --work-to: #9c7a12;
   --primary: #1b1622;
   --primary-hi: #2e2638;
-  --on-primary: #fceea8;
+  --on-primary: #f6f0e2; /* cream */
   --secondary: #ffffff;
   --card: #ffffff;
   --line: #e7e0ea;
-  --shadow-soft: 0 1px 2px rgb(27 22 34 / 0.06), 0 6px 18px rgb(217 85 159 / 0.12);
-  --shadow-card: 0 1px 2px rgb(27 22 34 / 0.04), 0 8px 24px rgb(27 22 34 / 0.05);
+  /* no soft drop shadows: thin 1px lines do the separating */
+  --shadow-soft: none;
+  --shadow-card: none;
   --veil: 250 247 242; /* the background as r g b, for legibility gradients */
   --focus: #b8367f;
   color-scheme: light;
@@ -87,8 +88,8 @@
   --haze-orange: #f59a7a;
   --work-from: #f1a6d6;
   --work-to: #fceea8;
-  --primary: #fceea8;
-  --primary-hi: #fff6cc;
+  --primary: #f4eddc; /* cream on the night page, ink text */
+  --primary-hi: #fffaf0;
   --on-primary: #0e0b14;
   --secondary: transparent;
   --card: transparent;
@@ -128,9 +129,9 @@
   --color-card: var(--card);
   --shadow-soft: var(--shadow-soft);
   --shadow-card: var(--shadow-card);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-instrument-serif);
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, monospace;
+  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
 }
 
 /* Cards: white with a thin border and a soft shadow in light, outlined only in dark. */
@@ -150,20 +151,25 @@ html,
 
 body {
   color: var(--text);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
-/* Headings in Instrument Serif (one weight, 400). Unlayered, so it wins over font-semibold utilities. */
+/* Headings in the display face (Italiana, one thin weight). Unlayered, so it wins over font-semibold utilities. */
 h1,
 h2:not(.text-sm) {
-  font-family: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  font-family: var(--font-display);
   font-weight: 400;
   letter-spacing: -0.01em;
 }
-/* Card titles were 16px sans; the serif needs a little more size to read the same. */
+/* Card titles were 16px sans; the thin display face needs more size to read the same. */
 h2.font-medium:not(.text-sm) {
-  font-size: 1.375rem;
-  line-height: 1.2;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+/* Every number set in mono lines up in columns. */
+.font-mono {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Visible keyboard focus everywhere. */
@@ -209,8 +215,31 @@ html[data-intro] [data-logo-target] {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 1.02;
 }
+.intro-root [data-part="sparkle"] {
+  opacity: 0;
+  animation: none;
+}
 .intro-root [data-part="planet"] {
   transform: scale(0);
   transform-box: fill-box;
   transform-origin: center;
+}
+
+/* The ✦ ornament (Sparkle): a very slow twinkle, still with reduced motion. */
+@keyframes sparkle-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+.sparkle-twinkle {
+  animation: sparkle-twinkle 4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sparkle-twinkle {
+    animation: none;
+  }
 }

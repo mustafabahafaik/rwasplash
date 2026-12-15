@@ -149,7 +149,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
           </span>
           {allDone ? (
             <span className="text-emerald-300">
-              Try it in 60 seconds · All done ✓
+              Try it in 60 seconds · all done
             </span>
           ) : (
             <span>
@@ -182,7 +182,13 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
                       : "border-neutral-600 text-neutral-500"
                   }`}
                 >
-                  {done ? "✓" : i + 1}
+                  {done ? (
+                    <svg viewBox="0 0 12 12" width="10" height="10" aria-label="done">
+                      <path d="M2 6.5 5 9l5-6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                    </svg>
+                  ) : (
+                    i + 1
+                  )}
                 </span>
                 <span
                   className={`min-w-0 flex-1 ${done ? "text-neutral-500 line-through decoration-neutral-700" : ""}`}

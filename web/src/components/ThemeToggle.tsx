@@ -32,7 +32,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
       suppressHydrationWarning
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-full border border-neutral-800 bg-secondary text-text shadow-soft transition-colors hover:border-pink ${className}`}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-[2px] border border-neutral-800 bg-secondary text-text transition-colors hover:border-pink ${className}`}
     >
       {/* moon: shown in light, switches to dark */}
       <svg className="theme-icon-dark" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">

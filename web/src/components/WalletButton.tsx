@@ -66,7 +66,7 @@ export default function WalletButton({ address, onMessage }: Props) {
     <button
       onClick={connect}
       disabled={busy}
-      className="rounded-lg bg-primary shadow-soft px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:opacity-60"
+      className="rounded-[2px] bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:opacity-60"
     >
       {busy ? "Connecting…" : "Connect wallet"}
     </button>

@@ -4,6 +4,7 @@
 // passkey (Windows Hello, Touch ID, a phone...) and deploys a smart account
 // for it, fee-free via /api/relay; after that it reconnects with the same
 // passkey. The smart account address (C...) becomes the connected account.
+import ArrowRight from "./ArrowRight";
 import { useState, useSyncExternalStore } from "react";
 import { connectPasskey } from "@/lib/passkey";
 import { rememberPasskey } from "@/lib/wallet";
@@ -54,9 +55,10 @@ export default function PasskeyButton({ onMessage }: Props) {
         type="button"
         onClick={() => run(!known)}
         disabled={!!busy}
-        className="rounded-lg border border-pink/70 bg-secondary px-4 py-2 text-sm font-medium text-text shadow-soft hover:bg-pink/10 disabled:opacity-60"
+        className="group inline-flex items-center gap-2 text-sm font-medium text-text underline decoration-pink-strong decoration-1 underline-offset-[6px] hover:decoration-text disabled:opacity-60"
       >
         Continue with passkey (no wallet, no XLM)
+        <ArrowRight className="transition-transform group-hover:translate-x-1" />
       </button>
       {busy ? (
         <p className="text-xs text-neutral-400" role="status">
