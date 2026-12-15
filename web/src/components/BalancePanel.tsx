@@ -8,9 +8,31 @@ type Props = { data: Dashboard | null; error: string | null };
 
 function Card({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="card rounded-xl border border-neutral-800 p-5">
+    <div className="card min-w-0 rounded-xl border border-neutral-800 p-6">
       <p className="text-sm text-neutral-500">{label}</p>
-      <div className="mt-2">{children}</div>
+      <div className="mt-2 min-h-[4.25rem]">{children}</div>
+    </div>
+  );
+}
+
+// four across from 1280px (a little smaller there, the main column is narrowest), two by two below
+const GRID = "grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4";
+const BIG = "font-mono text-2xl xl:text-xl min-[1440px]:text-2xl";
+
+/** The instant-exit allowance, as a slim full-width strip under the four cards. */
+function Allowance({ you, vault, note }: { you: React.ReactNode; vault: React.ReactNode; note: React.ReactNode }) {
+  return (
+    <div className="card flex flex-col gap-3 rounded-xl border border-neutral-800 p-6 sm:flex-row sm:items-center sm:gap-8">
+      <p className="text-sm text-neutral-500 sm:w-48 sm:shrink-0">Instant withdrawals left today</p>
+      <p className="flex items-baseline gap-3">
+        <span className="text-sm text-neutral-400">You</span>
+        <span className="font-mono text-xl">{you}</span>
+      </p>
+      <p className="flex items-baseline gap-3">
+        <span className="text-sm text-neutral-400">Whole vault</span>
+        <span className="font-mono text-xl">{vault}</span>
+      </p>
+      <p className="text-xs text-neutral-500 sm:ml-auto sm:min-h-[2lh] sm:max-w-64 sm:text-right">{note}</p>
     </div>
   );
 }
@@ -20,10 +42,10 @@ export default function BalancePanel({ data: d, error }: Props) {
   if (!d) return <BalanceSkeleton />;
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <section className="flex flex-col gap-4" aria-label="Your balances">
+      <div className={GRID}>
         <Card label="USDC in your wallet">
-          <p className="font-mono text-2xl">{usd(d.usdc)}</p>
+          <p className={BIG}>{usd(d.usdc)}</p>
           {!d.accountExists && (
             <p className="mt-1 text-xs text-neutral-500">Account not on testnet yet. Use “Get test USDC”.</p>
           )}
@@ -33,20 +55,20 @@ export default function BalancePanel({ data: d, error }: Props) {
         </Card>
 
         <Card label="Your savings (spUSD)">
-          <p className="font-mono text-2xl">{usd(d.sharesValue)}</p>
+          <p className={BIG}>{usd(d.sharesValue)}</p>
           <p className="mt-1 text-xs text-neutral-500">{amount(d.shares)} spUSD</p>
         </Card>
 
-        <Card label="USTRY NAV (accepted by the vault)">
-          <p className="font-mono text-2xl">${d.nav.toFixed(4)}</p>
+        <Card label="USTRY NAV">
+          <p className={BIG}>${d.nav.toFixed(4)}</p>
           <p className="mt-1 text-xs text-neutral-500">
-            updated {ago(secs(d.navAsOf), secs(d.now))} (demo clock)
+            accepted by the vault · updated {ago(secs(d.navAsOf), secs(d.now))} (demo clock)
             {!d.navFresh && <span className="ml-2 text-amber-400">stale: deposits and instant exits paused</span>}
           </p>
         </Card>
 
         <Card label="Vault mode">
-          <p className={`text-2xl font-medium ${d.mode === "Normal" ? "text-emerald-400" : "text-amber-400"}`}>
+          <p className={`text-2xl font-medium xl:text-xl min-[1440px]:text-2xl ${d.mode === "Normal" ? "text-emerald-400" : "text-amber-400"}`}>
             {d.mode === "Normal" ? "Normal" : "ExitOnly"}
           </p>
           <p className="mt-1 text-xs text-neutral-500">
@@ -55,23 +77,12 @@ export default function BalancePanel({ data: d, error }: Props) {
               : "NAV dropped: deposits are blocked, withdrawals stay open."}
           </p>
         </Card>
-
-        <Card label="Instant withdrawals left today">
-          <div className="flex flex-col gap-1">
-            <p className="flex items-baseline justify-between gap-4">
-              <span className="text-sm text-neutral-400">You</span>
-              <span className="font-mono text-xl">{usd(d.userRemainingToday)}</span>
-            </p>
-            <p className="flex items-baseline justify-between gap-4">
-              <span className="text-sm text-neutral-400">Whole vault</span>
-              <span className="font-mono text-xl">{usd(d.vaultRemainingToday)}</span>
-            </p>
-          </div>
-          <p className="mt-1 text-xs text-neutral-500">
-            Per-person cap {usd(d.userCap)} a day, paid from the vault&apos;s USDC buffer.
-          </p>
-        </Card>
       </div>
+      <Allowance
+        you={usd(d.userRemainingToday)}
+        vault={usd(d.vaultRemainingToday)}
+        note={<>Per-person cap {usd(d.userCap)} a day, paid from the vault&apos;s USDC buffer.</>}
+      />
       <p className="text-xs text-neutral-600">
         Updated {d.updatedAt.toLocaleTimeString("en-US")} · refreshes every 15 s
         {error && <span className="ml-2 text-red-400">last refresh failed: {error}</span>}
@@ -82,38 +93,26 @@ export default function BalancePanel({ data: d, error }: Props) {
 
 /** While the first read is on its way: the same cards, the same heights, so nothing moves when it lands. */
 function BalanceSkeleton() {
-  const wait = <p className="font-mono text-2xl text-neutral-600">…</p>;
+  const wait = <p className={`${BIG} text-neutral-600`}>…</p>;
   const sub = <p className="mt-1 text-xs text-neutral-500">&nbsp;</p>;
   return (
-    <section className="flex flex-col gap-3" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <section className="flex flex-col gap-4" aria-busy="true" aria-label="Your balances">
+      <div className={GRID}>
         <Card label="USDC in your wallet">{wait}</Card>
         <Card label="Your savings (spUSD)">
           {wait}
           {sub}
         </Card>
-        <Card label="USTRY NAV (accepted by the vault)">
+        <Card label="USTRY NAV">
           {wait}
           {sub}
         </Card>
         <Card label="Vault mode">
-          <p className="text-2xl font-medium text-neutral-600">…</p>
-          {sub}
-        </Card>
-        <Card label="Instant withdrawals left today">
-          <div className="flex flex-col gap-1">
-            <p className="flex items-baseline justify-between gap-4">
-              <span className="text-sm text-neutral-400">You</span>
-              <span className="font-mono text-xl text-neutral-600">…</span>
-            </p>
-            <p className="flex items-baseline justify-between gap-4">
-              <span className="text-sm text-neutral-400">Whole vault</span>
-              <span className="font-mono text-xl text-neutral-600">…</span>
-            </p>
-          </div>
+          {wait}
           {sub}
         </Card>
       </div>
+      <Allowance you="…" vault="…" note={<>&nbsp;</>} />
       <p className="text-xs text-neutral-600" role="status">
         Reading balances from testnet…
       </p>

@@ -9,11 +9,11 @@ import BuyUstryBox from "./BuyUstryBox";
 
 const REFRESH_MS = 15_000;
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, value, sub, word }: { label: string; value: string; sub?: string; word?: boolean }) {
   return (
-    <div className="card rounded-xl border border-neutral-800 p-4">
+    <div className="card min-w-0 rounded-xl border border-neutral-800 p-6">
       <p className="text-sm text-neutral-500">{label}</p>
-      <p className="mt-1 font-mono text-2xl">{value}</p>
+      <p className={`mt-1 text-2xl ${word ? "font-medium" : "font-mono"}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-neutral-500">{sub}</p>}
     </div>
   );
@@ -52,15 +52,10 @@ export default function UsageDashboard() {
   }
 
   const c = data?.campaign;
-  const campaignText = !c
-    ? "-"
-    : !c.exists
-      ? "No campaign yet"
-      : c.active
-        ? `Active · ${c.daysLeft.toFixed(1)} days left (demo clock)`
-        : c.closed
-          ? "Closed"
-          : "Ended, waiting to be closed";
+  const campaignText = !c ? "…" : !c.exists ? "None yet" : c.active ? "Active" : c.closed ? "Closed" : "Ended";
+  const campaignSub = !c?.exists
+    ? "sponsor-funded savings rewards"
+    : `${c.active ? `${c.daysLeft.toFixed(1)} days left · ` : c.closed ? "" : "waiting to be closed · "}budget ${usd(c.budgetUsd)} · streamed ${usd(c.distributedUsd)}`;
 
   return (
     <>
@@ -72,7 +67,8 @@ export default function UsageDashboard() {
           </span>
         </div>
         {error && <p className="text-sm text-red-400">Could not read the vault: {error}</p>}
-        <div className="grid gap-3 sm:grid-cols-3">
+        {/* eight cards: four across on wide screens, two across below */}
+        <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
           <Stat label="Total value locked" value={data ? usd(data.tvl) : "…"} sub="vault total assets at the accepted NAV" />
           <Stat
             label="USTRY held by the vault"
@@ -87,18 +83,8 @@ export default function UsageDashboard() {
           />
           <Stat label="USDC volume" value={data ? usd(data.usdcVolume) : "…"} sub="paid in by buyers" />
           <Stat label="USTRY volume" value={data ? amount(data.ustryVolume) : "…"} sub="sent out to buyers" />
-        </div>
-        <div className="card rounded-xl border border-neutral-800 p-4 text-sm">
-          <p className="text-neutral-500">Savings campaign</p>
-          <p className="mt-1">
-            <span className={c?.active ? "text-emerald-400" : "text-neutral-300"}>{campaignText}</span>
-            {c?.exists && (
-              <span className="text-neutral-400">
-                {" "}
-                · budget {usd(c.budgetUsd)} · streamed to savers {usd(c.distributedUsd)}
-              </span>
-            )}
-          </p>
+          <Stat label="USTRY NAV" value={data ? `$${data.nav.toFixed(4)}` : "…"} sub="accepted by the vault" />
+          <Stat label="Savings campaign" value={campaignText} sub={campaignSub} word />
         </div>
       </section>
 

@@ -50,16 +50,18 @@ export default function PasskeyButton({ onMessage }: Props) {
   };
 
   return (
-    <div className="mt-4 flex flex-col items-center gap-2">
+    <div className="flex flex-col items-start gap-2">
+      {/* the way in we recommend: the big primary button of the connect card */}
       <button
         type="button"
         onClick={() => run(!known)}
         disabled={!!busy}
-        className="group inline-flex items-center gap-2 text-sm font-medium text-text underline decoration-pink-strong decoration-1 underline-offset-[6px] hover:decoration-text disabled:opacity-60"
+        className="group inline-flex items-center gap-3 rounded-[2px] bg-primary px-6 py-3.5 font-medium text-on-primary transition-colors hover:bg-primary-hi disabled:opacity-60"
       >
-        Continue with passkey (no wallet, no XLM)
+        Continue with passkey
         <ArrowRight className="transition-transform group-hover:translate-x-1" />
       </button>
+      <p className="text-xs text-neutral-500">No wallet, no XLM: Windows Hello, Touch ID or your phone.</p>
       {busy ? (
         <p className="text-xs text-neutral-400" role="status">
           {busy}
@@ -73,7 +75,7 @@ export default function PasskeyButton({ onMessage }: Props) {
           {known ? "Create a new passkey instead" : "I already have a passkey for this site"}
         </button>
       )}
-      <p className="max-w-md text-xs text-neutral-600">
+      <p className="max-w-md text-xs text-neutral-500">
         Testnet experiment: a passkey smart account (OpenZeppelin, via Smart Account Kit). Every transaction, exits
         included, is fee-sponsored by OpenZeppelin Relayer Channels.
       </p>

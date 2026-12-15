@@ -16,13 +16,13 @@ export default function OnChainContracts() {
   if (rows.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="contracts-heading">
+    <section className="@container flex flex-col gap-3" aria-labelledby="contracts-heading">
       <h2 id="contracts-heading" className="font-medium">
         On-chain contracts (Stellar Testnet)
       </h2>
       <ul className="flex flex-col divide-y divide-neutral-900 card rounded-xl border border-neutral-800 text-sm">
         {rows.map((r) => (
-          <li key={r.name} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <li key={r.name} className="flex flex-col gap-1 px-4 py-3 @lg:flex-row @lg:items-center @lg:justify-between @lg:gap-4">
             <div className="min-w-0">
               <p className="font-medium">{r.name}</p>
               <p className="text-xs text-neutral-500">{r.note}</p>

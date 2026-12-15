@@ -22,34 +22,41 @@ export type GuideSignals = {
   attacked: boolean;
 };
 
-const STEPS: { key: keyof GuideSignals; text: string; target: string[] }[] = [
+// short: the compact one-line label; text: the full step, as a tooltip
+const STEPS: { key: keyof GuideSignals; short: string; text: string; target: string[] }[] = [
   {
     key: "connected",
+    short: "Connect a wallet or passkey",
     text: "Connect a wallet set to Testnet, or “Continue with passkey” (no wallet, no XLM)",
     target: ["connect-wallet", "top"],
   },
   {
     key: "hasUsdc",
+    short: "Get test USDC",
     text: "Get test USDC",
     target: ["get-test-usdc", "connect-wallet"],
   },
   {
     key: "hasShares",
+    short: "Deposit 100 USDC",
     text: "Deposit 100 USDC",
     target: ["deposit", "connect-wallet"],
   },
   {
     key: "advanced30",
+    short: "Press “+30 days”",
     text: "Press “+30 days” (yield and rewards accrue)",
     target: ["demo-controls"],
   },
   {
     key: "withdrew",
+    short: "Withdraw instantly",
     text: "Withdraw instantly",
     target: ["withdraw", "connect-wallet"],
   },
   {
     key: "attacked",
+    short: "Press “Attack” (fake NAV)",
     text: "Press “Attack”: the vault rejects a fake NAV",
     target: ["demo-controls"],
   },
@@ -133,7 +140,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
 
   return (
     <section
-      className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-4 py-3"
+      className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-6"
       aria-label="Try it in 60 seconds"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -172,10 +179,10 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
           {STEPS.map((s, i) => {
             const done = isDone(s.key);
             return (
-              <li key={s.key} className="flex items-start gap-2">
+              <li key={s.key} className="flex items-center gap-2">
                 <span
                   aria-label={done ? "done" : "to do"}
-                  className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
                     done
                       ? "border-emerald-500 bg-emerald-500 text-ink"
                       : "border-neutral-600 text-neutral-500"
@@ -190,9 +197,10 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
                   )}
                 </span>
                 <span
-                  className={`min-w-0 flex-1 ${done ? "text-neutral-500 line-through decoration-neutral-700" : ""}`}
+                  title={s.text}
+                  className={`min-w-0 flex-1 truncate ${done ? "text-neutral-500 line-through decoration-neutral-700" : ""}`}
                 >
-                  {s.text}
+                  {s.short}
                 </span>
                 <button
                   type="button"

@@ -111,7 +111,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
   const nav = buy ? fromUnits(buy.nav, DECIMALS) : null;
 
   return (
-    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-6">
       <div>
         <h2 className="text-2xl font-semibold">Buy USTRY from the vault</h2>
         <p className="mt-1 text-sm text-neutral-400">

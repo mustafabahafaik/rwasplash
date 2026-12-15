@@ -11,7 +11,7 @@ const REFRESH_MS = 15_000;
 
 function Card({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 card rounded-xl border border-neutral-800 p-4">
+    <div className="min-w-0 card rounded-xl border border-neutral-800 p-6">
       <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
       <div className="mt-1">{children}</div>
     </div>
@@ -47,13 +47,13 @@ export default function PublicVaultPanel({ refreshKey }: { refreshKey: number })
   }, [refreshKey, reloadKey]);
 
   return (
-    <section className="flex flex-col gap-3" aria-label="Vault on testnet">
+    <section className="@container flex min-w-0 flex-col gap-3" aria-label="Vault on testnet">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-medium">The vault right now (testnet)</h2>
         <span className="text-xs text-neutral-500">Public data, no wallet needed · refreshes every 15 s</span>
       </div>
       {error && !v && <p className="text-sm text-red-400">Could not read the vault: {error}</p>}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 @sm:grid-cols-2 @3xl:grid-cols-3">
         <Card label="USTRY NAV (accepted)">
           <p className="font-mono text-2xl">{v ? `$${v.nav.toFixed(4)}` : "…"}</p>
           {v && (

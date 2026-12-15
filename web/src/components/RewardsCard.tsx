@@ -42,7 +42,14 @@ export default function RewardsCard({ address, data, onDone }: Props) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const busy = status.kind === "pending";
 
-  if (!data) return null;
+  // first read still on its way: hold the card's place (same title, about the same height) so nothing jumps
+  if (!data)
+    return (
+      <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-6 sm:min-h-[20.5rem]" aria-busy="true">
+        <h2 className="font-medium">Savings campaign</h2>
+        <p className="text-sm text-neutral-500">Reading the campaign…</p>
+      </section>
+    );
   const c = data.campaign;
   const r = data.rewards;
   const price = data.sharePrice;
@@ -91,7 +98,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
   const hasSchedule = r.vesting > ZERO;
 
   return (
-    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-4 card rounded-xl border border-neutral-800 p-6">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-medium">Savings campaign</h2>
         <span className={`text-sm ${campaignState.tone}`}>{campaignState.text}</span>

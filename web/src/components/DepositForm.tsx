@@ -68,7 +68,7 @@ export default function DepositForm({ address, data, onDone }: Props) {
   };
 
   return (
-    <section className="flex flex-col gap-3 card rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-3 card rounded-xl border border-neutral-800 p-6">
       <div className="flex items-baseline justify-between">
         <h2 className="font-medium">Deposit</h2>
         {data && (

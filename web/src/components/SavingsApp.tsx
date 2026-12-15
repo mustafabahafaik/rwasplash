@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { PAGE_FRAME } from "@/lib/layout";
 import { config } from "@/lib/config";
-import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
+import { connectWallet, getStoredAddress, subscribeAddress } from "@/lib/wallet";
+import ArrowRight from "./ArrowRight";
 import { useDashboard } from "@/hooks/useDashboard";
 import { REFRESHING_NAV, useNavKeepalive } from "@/hooks/useNavKeepalive";
 import WalletButton from "./WalletButton";
@@ -83,124 +85,139 @@ export default function SavingsApp() {
     setRefreshKey((k) => k + 1);
   };
 
+  const { data, error } = useDashboard(address ?? null, refreshKey);
+  const refreshing = useNavKeepalive(
+    data ? Math.floor(data.navAsOf.getTime() / 1000) : undefined,
+    data ? Math.floor(data.now.getTime() / 1000) : undefined,
+    () => recordTx(),
+  );
+
+  // Two columns from 1024px: the main column (balances, deposit / withdraw, rewards, history) and a sticky
+  // side column (guide, test USDC, demo controls, contracts). Below 1024px both column wrappers dissolve
+  // (display: contents) and `order` interleaves their cards into one column: guide and test USDC first.
+  const main = !address ? (
+    // also the server render and the first paint (address not read yet): the page keeps its layout
+    <div data-guest-view={address === undefined ? "" : undefined} className="order-3 grid min-w-0 items-start gap-8 @3xl:grid-cols-2">
+      <ConnectCard onMessage={setMessage} />
+      <PublicVaultPanel refreshKey={refreshKey} />
+    </div>
+  ) : (
+    <>
+      <div className="order-3 flex min-w-0 flex-col gap-4">
+        <StatusBanners data={data} />
+        {refreshing && (
+          <p className="text-xs text-amber-400" role="status">
+            {REFRESHING_NAV}
+          </p>
+        )}
+        <BalancePanel data={data} error={error} />
+      </div>
+      <div className="order-4 grid min-w-0 gap-4 sm:grid-cols-2">
+        <div id="deposit" className="flex min-w-0 scroll-mt-6 [&>*]:flex-1">
+          <DepositForm address={address} data={data} onDone={recordTx} />
+        </div>
+        <div id="withdraw" className="flex min-w-0 scroll-mt-6 [&>*]:flex-1">
+          <WithdrawPanel address={address} data={data} onDone={recordTx} />
+        </div>
+      </div>
+      <div className="order-5 min-w-0">
+        <RewardsCard address={address} data={data} onDone={recordTx} />
+      </div>
+      <div className="order-7 min-w-0">
+        <RecentTxs txs={txs} />
+      </div>
+    </>
+  );
+
   return (
-    <main
-      id="top"
-      className="mx-auto flex min-h-screen w-full min-w-0 max-w-4xl flex-col gap-8 px-4 py-10 sm:px-6"
-    >
-      <SiteHeader
-        right={<WalletButton address={address} onMessage={setMessage} />}
-      />
+    <main id="top" className={`${PAGE_FRAME} flex min-h-screen min-w-0 flex-col gap-8 py-8`}>
+      <SiteHeader right={<WalletButton address={address} onMessage={setMessage} />} />
 
       {message.error && <p className="text-sm text-red-400">{message.error}</p>}
       {message.warning && (
-        <p
-          className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300"
-          role="alert"
-        >
+        <p className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert">
           {message.warning}
         </p>
       )}
 
       {!config.contracts.vault ? (
-        <p className="text-sm text-neutral-500">
-          Vault not deployed yet: run scripts\deploy-vault.ps1
-        </p>
-      ) : !address ? (
-        // also the server render and the first paint (address not read yet): the page keeps its layout
-        <div data-guest-view={address === undefined ? "" : undefined} className="contents">
-          <TryItGuide signals={guideSignals(null, null, txs, demo)} />
-          <section
-            id="connect-wallet"
-            className="scroll-mt-6 card rounded-xl border border-neutral-800 p-6 text-center sm:p-8"
-          >
-            <p className="text-lg font-medium">Connect your wallet</p>
-            <p className="mt-2 text-sm text-neutral-400">
-              Any Stellar wallet set to Testnet: Varial (formerly Freighter),
-              xBull, Albedo (no extension needed), LOBSTR, Hana or Rabet. Then
-              see your balances and get test USDC.
-            </p>
-            <PasskeyButton onMessage={setMessage} />
-          </section>
-          <PublicVaultPanel refreshKey={refreshKey} />
-          <DemoPanel
-            address={null}
-            onChanged={() => recordTx()}
-            onDone={onDemoDone}
-          />
-        </div>
+        <p className="text-sm text-neutral-500">Vault not deployed yet: run scripts\deploy-vault.ps1</p>
       ) : (
-        <Connected
-          address={address}
-          refreshKey={refreshKey}
-          txs={txs}
-          demo={demo}
-          onTx={recordTx}
-          onDemoDone={onDemoDone}
-        />
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="@container contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8">{main}</div>
+          <aside
+            aria-label="Guide and demo"
+            className="contents [scrollbar-width:thin] lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100svh-3rem)] lg:min-w-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:overscroll-contain"
+          >
+            <div className="order-1 min-w-0">
+              <TryItGuide signals={guideSignals(address ?? null, data, txs, demo)} />
+            </div>
+            <div id="get-test-usdc" className="order-2 min-w-0 scroll-mt-6">
+              <GetTestUsdc address={address ?? null} onDone={recordTx} />
+            </div>
+            <div className="order-6 min-w-0">
+              <DemoPanel address={address ?? null} onChanged={() => recordTx()} onDone={onDemoDone} />
+            </div>
+            <div className="order-8 min-w-0">
+              <OnChainContracts />
+            </div>
+          </aside>
+        </div>
       )}
 
-      {config.contracts.vault && <OnChainContracts />}
-
       <footer className="mt-auto text-xs text-neutral-500">
-        Testnet demo; no real funds. Yield is not guaranteed. Rewards are a
-        limited sponsor campaign, not interest. Not available to US persons.
+        Testnet demo; no real funds. Yield is not guaranteed. Rewards are a limited sponsor campaign, not interest. Not
+        available to US persons.
       </footer>
     </main>
   );
 }
 
-type ConnectedProps = {
-  address: string;
-  refreshKey: number;
-  txs: SessionTx[];
-  demo: DemoSeen;
-  onTx: (tx?: Omit<SessionTx, "id" | "at">) => void;
-  onDemoDone: (r: DemoDone) => void;
-};
-
-function Connected({
-  address,
-  refreshKey,
-  txs,
-  demo,
-  onTx,
-  onDemoDone,
-}: ConnectedProps) {
-  const { data, error } = useDashboard(address, refreshKey);
-  const refreshing = useNavKeepalive(
-    data ? Math.floor(data.navAsOf.getTime() / 1000) : undefined,
-    data ? Math.floor(data.now.getTime() / 1000) : undefined,
-    () => onTx(),
-  );
+/** Not connected: the passkey first (no wallet, no XLM), any Stellar wallet second. */
+function ConnectCard({ onMessage }: { onMessage: (m: { error?: string; warning?: string }) => void }) {
+  const [busy, setBusy] = useState(false);
+  const useWallet = async () => {
+    setBusy(true);
+    onMessage({});
+    try {
+      const r = await connectWallet(); // opens the wallet picker; null = closed
+      if (r) onMessage({ warning: r.warning });
+    } catch (e) {
+      onMessage({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <>
-      <TryItGuide signals={guideSignals(address, data, txs, demo)} />
-      <StatusBanners data={data} />
-      <div id="get-test-usdc" className="scroll-mt-6">
-        <GetTestUsdc address={address} onDone={onTx} />
-      </div>
-      {refreshing && (
-        <p className="text-xs text-amber-400" role="status">
-          {REFRESHING_NAV}
+    <section
+      id="connect-wallet"
+      className="card flex min-w-0 scroll-mt-6 flex-col gap-6 rounded-xl border border-neutral-800 p-8"
+      aria-labelledby="connect-heading"
+    >
+      <div>
+        <h2 id="connect-heading" className="text-4xl">
+          Start saving
+        </h2>
+        <p className="mt-3 max-w-[46ch] text-neutral-400">
+          Deposit test USDC, earn T-bill yield at the vault&apos;s NAV and withdraw small amounts instantly. Then
+          see your balances here.
         </p>
-      )}
-      <BalancePanel data={data} error={error} />
-      <div className="grid items-start gap-4 sm:grid-cols-2">
-        <div id="deposit" className="min-w-0 scroll-mt-6">
-          <DepositForm address={address} data={data} onDone={onTx} />
-        </div>
-        <div id="withdraw" className="min-w-0 scroll-mt-6">
-          <WithdrawPanel address={address} data={data} onDone={onTx} />
-        </div>
       </div>
-      <RewardsCard address={address} data={data} onDone={onTx} />
-      <DemoPanel
-        address={address}
-        onChanged={() => onTx()}
-        onDone={onDemoDone}
-      />
-      <RecentTxs txs={txs} />
-    </>
+      <PasskeyButton onMessage={onMessage} />
+      <div className="border-t border-neutral-800 pt-5">
+        <button
+          type="button"
+          onClick={useWallet}
+          disabled={busy}
+          className="group inline-flex items-center gap-2 font-medium text-text underline decoration-pink-strong decoration-1 underline-offset-[6px] hover:decoration-text disabled:opacity-60"
+        >
+          {busy ? "Opening wallets…" : "or use a Stellar wallet"}
+          <ArrowRight className="transition-transform group-hover:translate-x-1" />
+        </button>
+        <p className="mt-2 text-xs text-neutral-500">
+          Set to Testnet: Varial (formerly Freighter), xBull, Albedo (no extension needed), LOBSTR, Hana or Rabet.
+        </p>
+      </div>
+    </section>
   );
 }

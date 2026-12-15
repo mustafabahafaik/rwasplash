@@ -6,12 +6,13 @@ import { friendlyError } from "@/lib/errors";
 
 const REFRESH_MS = 15_000;
 
-/** Balance panel data for `address`, refreshed every 15 s and whenever `refreshKey` changes. */
-export function useDashboard(address: string, refreshKey: number) {
+/** Balance panel data for `address` (none without one), refreshed every 15 s and whenever `refreshKey` changes. */
+export function useDashboard(address: string | null, refreshKey: number) {
   const [data, setData] = useState<{ address: string; d: Dashboard } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!address) return;
     let alive = true;
     const load = async () => {
       try {
@@ -33,5 +34,5 @@ export function useDashboard(address: string, refreshKey: number) {
   }, [address, refreshKey]);
 
   // Never show the previous wallet's numbers after switching accounts.
-  return { data: data?.address === address ? data.d : null, error };
+  return { data: address && data?.address === address ? data.d : null, error: address ? error : null };
 }

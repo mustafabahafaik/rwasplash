@@ -91,7 +91,8 @@ type Props = {
 };
 
 export default function DemoPanel({ address, onChanged, onDone }: Props) {
-  const [enabled, setEnabled] = useState(false);
+  // null while asking the server: the panel is drawn (buttons off) so the column does not jump when it answers
+  const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
 
@@ -100,13 +101,13 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
     let alive = true;
     fetch("/api/demo")
       .then((r) => alive && setEnabled(r.ok))
-      .catch(() => {});
+      .catch(() => alive && setEnabled(false));
     return () => {
       alive = false;
     };
   }, []);
 
-  if (!enabled) return null;
+  if (enabled === false) return null;
 
   const run = async (action: Action) => {
     if (busy) return; // one demo request at a time (the server enforces it too)
@@ -148,8 +149,8 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
   const button = (action: Action, label: string, danger = false) => (
     <button
       onClick={() => run(action)}
-      disabled={busy !== null}
-      className={`rounded-lg border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
+      disabled={busy !== null || !enabled}
+      className={`rounded-[2px] border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
         danger ? "border-red-900 text-red-300 hover:bg-red-950" : "border-neutral-700 hover:bg-neutral-900"
       }`}
     >
@@ -158,7 +159,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
   );
 
   return (
-    <section id="demo-controls" className="flex scroll-mt-6 flex-col gap-3 rounded-xl border border-dashed border-neutral-700 p-5">
+    <section id="demo-controls" className="flex scroll-mt-6 flex-col gap-3 rounded-xl border border-dashed border-neutral-700 p-6">
       <div>
         <h2 className="font-medium">Demo controls</h2>
         <p className="text-xs text-neutral-500">

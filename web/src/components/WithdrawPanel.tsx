@@ -33,7 +33,7 @@ export default function WithdrawPanel({ address, data, onDone }: Props) {
   );
 
   return (
-    <section className="flex flex-col gap-3 card rounded-xl border border-neutral-800 p-5">
+    <section className="flex flex-col gap-3 card rounded-xl border border-neutral-800 p-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-medium">Withdraw</h2>
         <div role="tablist" className="flex gap-1 rounded-lg border border-neutral-800 p-0.5">
