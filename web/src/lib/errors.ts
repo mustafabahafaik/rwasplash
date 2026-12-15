@@ -7,7 +7,8 @@
 // failing contract is read from the simulation's diagnostic events.
 import { StrKey, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { config } from "./config";
-import { WalletError, walletName } from "./wallet";
+import { isContractAddress } from "./passkeyConfig";
+import { getStoredAddress, WalletError, walletName } from "./wallet";
 
 /** What to do when an instant exit hits a daily cap (the limits reset each demo-clock day). */
 export const CAP_HINT = "Try a smaller amount, use the queue instead, or press “+1 day” in the demo panel.";
@@ -122,10 +123,52 @@ export function simulationMessage(sim: rpc.Api.SimulateTransactionErrorResponse)
   return m ? contractMessage(config.contracts.vault, Number(m[1])) : GENERIC;
 }
 
-/** Message for anything thrown while building, signing, sending or waiting. */
-export function friendlyError(e: unknown): string {
+/** /api/relay (OpenZeppelin Channels) did not take a fee-sponsored passkey transaction. */
+export class RelayError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RelayError";
+  }
+}
+
+/** Messages for WebAuthn failures (the browser's DOMException names, kept by Smart Account Kit) and the relay. */
+function passkeyMessage(e: unknown): string | undefined {
+  // Smart Account Kit may wrap the browser's error: look through the causes too.
+  for (let x = e, i = 0; x instanceof Error && i < 5; x = x.cause, i++) {
+    switch (x.name) {
+      case "NotAllowedError":
+      case "AbortError":
+        return "The passkey prompt was closed or timed out. Try again, or use a Stellar wallet below.";
+      case "InvalidStateError":
+        return "This device already has a RWASplash passkey. Use “I already have a passkey for this site”.";
+      case "NotSupportedError":
+      case "SecurityError":
+        return "This browser can't use passkeys. Try Chrome, Safari or Edge, or a Stellar wallet.";
+      case "RelayError":
+        return "The fee sponsor is busy. Try again in a minute.";
+    }
+    if (/webauthn is not supported/i.test(x.message)) {
+      return "This browser can't use passkeys. Try Chrome, Safari or Edge, or a Stellar wallet.";
+    }
+    // SmartAccountErrorCode.WALLET_NOT_FOUND / CREDENTIAL_NOT_FOUND
+    const code = (x as { code?: unknown }).code;
+    if (code === 2003 || code === 3001) {
+      return "No RWASplash account was found for this passkey. Create a new passkey instead.";
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Message for anything thrown while building, signing, sending or waiting.
+ * `address`: the account that acted (default: the connected one).
+ */
+export function friendlyError(e: unknown, address: string | null = getStoredAddress()): string {
   if (e instanceof FriendlyError) return e.message;
   console.error(e);
+
+  const passkey = passkeyMessage(e);
+  if (passkey) return passkey;
 
   const name = e instanceof Error ? e.name : "";
   const msg = e instanceof Error ? e.message : String(e);
@@ -141,6 +184,8 @@ export function friendlyError(e: unknown): string {
     return "The transaction is still pending. Check the explorer in a minute; your balances refresh automatically.";
   }
   if (/insufficient|tx_insufficient_balance|txInsufficientBalance/i.test(msg)) {
+    // Passkey accounts (C...) never pay a fee: the only balance they can run out of is USDC.
+    if (address && isContractAddress(address)) return "Not enough USDC.";
     return "Not enough XLM to pay the network fee. Use “Get test USDC” to fund the account.";
   }
   if (/tx_bad_seq|txBadSeq/i.test(msg)) return "Your account sequence changed. Please try again.";

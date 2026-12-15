@@ -127,11 +127,11 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {buyerError && <p className="text-sm text-red-400">Could not read your account: {buyerError}</p>}
+          {buyerError && <p className="text-sm text-danger">Could not read your account: {buyerError}</p>}
           {!me && !buyerError && <p className="text-sm text-neutral-500">Reading your account…</p>}
 
           {me && (!me.accountExists || me.usdc === null) && (
-            <p className="text-sm text-amber-400">
+            <p className="text-sm text-warn">
               You need test USDC first.{" "}
               <Link href="/app" className="underline">
                 Open the app and use “Get test USDC”
@@ -212,7 +212,7 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
               </span>
             </p>
           </div>
-          {problem && <p className="text-sm text-amber-400">{problem}</p>}
+          {problem && <p className="text-sm text-warn">{problem}</p>}
 
           <button
             onClick={submit}
@@ -225,9 +225,9 @@ export default function BuyUstryBox({ buy, onBought }: Props) {
         </div>
       )}
 
-      {walletMsg.error && <p className="text-sm text-red-400">{walletMsg.error}</p>}
+      {walletMsg.error && <p className="text-sm text-danger">{walletMsg.error}</p>}
       {walletMsg.warning && (
-        <p className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert">
+        <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
           {walletMsg.warning}
         </p>
       )}

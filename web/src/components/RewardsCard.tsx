@@ -59,10 +59,10 @@ export default function RewardsCard({ address, data, onDone }: Props) {
   const campaignState = !c.exists
     ? { text: "No campaign yet", tone: "text-neutral-400" }
     : c.active
-      ? { text: "Active", tone: "text-emerald-400" }
+      ? { text: "Active", tone: "text-ok" }
       : c.closed
         ? { text: "Closed", tone: "text-neutral-400" }
-        : { text: "Ended, waiting to be closed", tone: "text-amber-400" };
+        : { text: "Ended, next one starts soon", tone: "text-warn" };
 
   const claim = async () => {
     if (busy || r.accrued <= ZERO) return;
@@ -156,7 +156,7 @@ export default function RewardsCard({ address, data, onDone }: Props) {
               aria-valuenow={hasSchedule ? pct : 0}
               aria-label="Vesting progress"
             >
-              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${hasSchedule ? pct : 0}%` }} />
+              <div className="h-full rounded-full bg-ok-solid transition-all" style={{ width: `${hasSchedule ? pct : 0}%` }} />
             </div>
             {hasSchedule && (
               <p className="text-xs text-neutral-500">

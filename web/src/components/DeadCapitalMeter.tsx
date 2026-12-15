@@ -21,8 +21,8 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
             loading
               ? "border-neutral-700 text-neutral-400"
               : live
-                ? "border-emerald-800 text-emerald-300"
-                : "border-amber-800 text-amber-300"
+                ? "border-ok-line text-ok"
+                : "border-warn-line text-warn"
           }`}
         >
           {loading ? "loading live data…" : live ? "live · Stellar mainnet" : "snapshot"}
@@ -35,7 +35,7 @@ export default function DeadCapitalMeter({ data, loading = false }: { data: Dead
           {data.units && <p className="mt-1 text-xs text-neutral-600">{units(data.units.supply)} USTRY</p>}
         </div>
         <div>
-          <p className="font-mono text-4xl font-medium text-amber-400">{share(idleUsd)}</p>
+          <p className="font-mono text-4xl font-medium text-warn">{share(idleUsd)}</p>
           <p className="mt-1 text-sm text-neutral-400">
             of it ({usd(idleUsd)}) sits idle in plain accounts, outside any contract or pool
           </p>

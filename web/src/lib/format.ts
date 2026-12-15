@@ -42,3 +42,6 @@ const shareFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 4, maxi
 
 /** spUSD shares (10 decimals) -> "1.2345 spUSD" */
 export const spusd = (shares: bigint) => `${shareFmt.format(fromUnits(shares, 10))} spUSD`;
+
+/** The vault mode as shown to people. */
+export const modeLabel = (mode: "Normal" | "ExitOnly") => (mode === "Normal" ? "Normal" : "Exit-only");

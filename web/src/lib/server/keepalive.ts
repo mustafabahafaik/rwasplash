@@ -10,7 +10,7 @@ import "server-only";
 import { SCALE } from "@/lib/config";
 import { etherfuseClient, vaultClient, view } from "@/lib/contracts";
 import { KEEPALIVE_AFTER_SECS } from "@/lib/keepaliveShared";
-import { DemoFailure, exclusive, freshAsOf, send, signer } from "@/lib/server/demo";
+import { demoEnabled, DemoFailure, exclusive, freshAsOf, renewEndedCampaign, send, signer } from "@/lib/server/demo";
 
 export type NavAge = { nav: bigint; asOf: bigint; oracleAsOf: bigint; ageSecs: number };
 
@@ -34,6 +34,8 @@ export async function refreshNav(before: NavAge) {
       const synced = await send("Keepalive: vault sync_nav", vault.sync_nav());
       const after = await readNavAge();
       if (needsRefresh(after)) throw new DemoFailure(502, "The NAV refresh did not take. Try again in a minute.");
+      // A campaign can also end while nobody presses "+N days": renew it here too.
+      if (demoEnabled()) await renewEndedCampaign().catch((e) => console.error("keepalive: campaign renewal failed", e));
       return { refreshed: true, navAgeHours: hours(after.ageSecs), nav: Number(after.nav) / SCALE, txs: [set.tx, synced.tx] };
     });
   } catch (e) {

@@ -114,26 +114,26 @@ export default function BotCalculator() {
       </details>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-2 rounded-xl border border-red-900 bg-red-950/20 p-4 text-sm">
-          <h3 className="font-medium text-red-200">(a) Fixed {usd(BONUS)} bonus per account</h3>
+        <div className="flex flex-col gap-2 rounded-xl border border-danger-line bg-danger-soft p-4 text-sm">
+          <h3 className="font-medium text-danger">(a) Fixed {usd(BONUS)} bonus per account</h3>
           <Line k="Bots take" v={usd(aTake)} />
           <Line k="Share of the budget" v={pct(aShare)} strong />
           <Line k="Bonus per bot account" v={usd(aPerBot)} />
           <Line k="Cost per bot account" v={usd(cost)} />
           <Line k="Bot return on cost" v={times(aRoi)} strong />
-          <p className="text-xs text-red-300/80">
+          <p className="text-xs text-danger">
             Every extra account is another {usd(BONUS)}: the more accounts, the more the bots take.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 rounded-xl border border-emerald-900 bg-emerald-950/20 p-4 text-sm">
-          <h3 className="font-medium text-emerald-200">(b) Balance × time (RWASplash)</h3>
+        <div className="flex flex-col gap-2 rounded-xl border border-ok-line bg-ok-soft p-4 text-sm">
+          <h3 className="font-medium text-ok">(b) Balance × time (RWASplash)</h3>
           <Line k="Bots take" v={usd(bTake)} />
           <Line k="Share of the budget" v={pct(bShare)} strong />
           <Line k="Reward per $1 held" v={`$${bRatePerDollar.toFixed(4)}`} />
           <Line k={`Same ${usd(botCapital)} in 1 account`} v={`${usd(bTake)} - ${usd(oneAccountCost)} cost`} />
           <Line k={`Split over ${bots.toLocaleString("en-US")} accounts`} v={`${usd(bTake)} - ${usd(splitCost)} cost`} />
-          <p className="text-xs text-emerald-300/80">
+          <p className="text-xs text-ok">
             The share depends only on capital, never on the account count. Splitting earns the same and costs{" "}
             {usd(Math.max(0, splitCost - oneAccountCost))} more.
           </p>

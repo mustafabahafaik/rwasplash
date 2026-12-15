@@ -6,6 +6,7 @@
 // The kit is loaded lazily: it touches IndexedDB and WebAuthn.
 import type { contract } from "@stellar/stellar-sdk";
 import { config } from "./config";
+import { RelayError } from "./errors";
 import { ACCOUNT_WASM_HASH, WEBAUTHN_VERIFIER } from "./passkeyConfig";
 
 type Kit = import("smart-account-kit").SmartAccountKit;
@@ -35,28 +36,32 @@ function loadKit(): Promise<Kit> {
 const cancelled = (e: unknown) => /NotAllowedError|cancel|abort|timed out/i.test(String((e as Error)?.name ?? "") + String((e as Error)?.message ?? e));
 
 /**
+ * /api/relay refused, limited or could not forward the transaction. A contract error code in the
+ * text means the vault refused it: friendlyError names that one itself.
+ */
+const relayFailed = (msg: string) =>
+  !/Error\(Contract, #\d+\)/.test(msg) && /relayer|fee-sponsored|sponsor|please wait a few seconds/i.test(msg);
+
+/**
  * Reconnects to this browser's passkey account (asking for the passkey if
  * there is no stored session), or creates a new passkey and deploys its
  * smart account when `create` is true. Resolves the C address, or null when
- * the user cancelled the passkey prompt.
+ * there is nothing to connect. Failures (a closed prompt included) are thrown
+ * with their WebAuthn name, so friendlyError can explain them.
  */
 export async function connectPasskey(create: boolean): Promise<string | null> {
   const kit = await loadKit();
-  try {
-    if (create) {
-      const name = `saver ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
-      const r = await kit.createWallet("RWASplash", name, { autoSubmit: true });
-      if (r.submitResult && !r.submitResult.success) {
-        throw new Error(`The smart account could not be deployed: ${r.submitResult.error.message}`);
-      }
-      return r.contractId;
+  if (create) {
+    const name = `saver ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
+    const r = await kit.createWallet("RWASplash", name, { autoSubmit: true });
+    // The passkey exists; only the fee-sponsored deployment can fail here.
+    if (r.submitResult && !r.submitResult.success) {
+      throw new RelayError(`The smart account could not be deployed: ${r.submitResult.error.message}`);
     }
-    const r = await kit.connectWallet({ prompt: true });
-    return r?.contractId ?? null;
-  } catch (e) {
-    if (cancelled(e)) return null;
-    throw e;
+    return r.contractId;
   }
+  const r = await kit.connectWallet({ prompt: true });
+  return r?.contractId ?? null;
 }
 
 /** Restores the stored passkey session without a prompt; null if there is none. */
@@ -91,6 +96,7 @@ export async function passkeySignAndSubmit<T>(address: string, tx: contract.Asse
   const r = await kit.signAndSubmit(tx);
   if (!r.success) {
     if (cancelled(r.error)) throw new Error("Passkey request cancelled.");
+    if (relayFailed(r.error.message)) throw new RelayError(r.error.message);
     throw new Error(r.error.message);
   }
   return r.hash;

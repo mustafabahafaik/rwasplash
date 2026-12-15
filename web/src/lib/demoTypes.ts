@@ -28,6 +28,9 @@ export type AdvanceResult = {
   txs: DemoTx[];
   /** Set when a stuck attack NAV had to be reset first. */
   resetFirst?: ResetResult;
+  /** The sponsor campaign had ended: it was closed and a new one funded. */
+  campaignRenewed?: boolean;
+  campaignError?: string;
 };
 
 export type AttackResult = {

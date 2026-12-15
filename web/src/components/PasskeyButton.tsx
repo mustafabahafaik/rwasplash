@@ -6,6 +6,7 @@
 // passkey. The smart account address (C...) becomes the connected account.
 import ArrowRight from "./ArrowRight";
 import { useState, useSyncExternalStore } from "react";
+import { friendlyError } from "@/lib/errors";
 import { connectPasskey } from "@/lib/passkey";
 import { rememberPasskey } from "@/lib/wallet";
 
@@ -34,7 +35,7 @@ export default function PasskeyButton({ onMessage }: Props) {
     setBusy(create ? "Creating your passkey and smart account (the relayer pays the fee)…" : "Waiting for your passkey…");
     try {
       const address = await connectPasskey(create);
-      if (!address) return; // prompt closed
+      if (!address) return; // nothing to connect
       try {
         window.localStorage.setItem(KNOWN_KEY, address);
       } catch {
@@ -42,8 +43,7 @@ export default function PasskeyButton({ onMessage }: Props) {
       }
       rememberPasskey(address);
     } catch (e) {
-      console.error("passkey:", e);
-      onMessage({ error: `Passkey: ${e instanceof Error ? e.message : String(e)}` });
+      onMessage({ error: friendlyError(e) });
     } finally {
       setBusy(null);
     }

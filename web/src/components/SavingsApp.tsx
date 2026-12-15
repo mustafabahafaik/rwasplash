@@ -106,7 +106,7 @@ export default function SavingsApp() {
       <div className="order-3 flex min-w-0 flex-col gap-4">
         <StatusBanners data={data} />
         {refreshing && (
-          <p className="text-xs text-amber-400" role="status">
+          <p className="text-xs text-warn" role="status">
             {REFRESHING_NAV}
           </p>
         )}
@@ -133,9 +133,9 @@ export default function SavingsApp() {
     <main id="top" className={`${PAGE_FRAME} flex min-h-screen min-w-0 flex-col gap-8 py-8`}>
       <SiteHeader right={<WalletButton address={address} onMessage={setMessage} />} />
 
-      {message.error && <p className="text-sm text-red-400">{message.error}</p>}
+      {message.error && <p className="text-sm text-danger">{message.error}</p>}
       {message.warning && (
-        <p className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-300" role="alert">
+        <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
           {message.warning}
         </p>
       )}

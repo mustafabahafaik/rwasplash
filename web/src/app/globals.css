@@ -48,27 +48,18 @@
   --color-neutral-800: #e7e0ea;
   --color-neutral-900: #f3eef3;
   --color-neutral-950: #ffffff;
-  /* status colors flipped the same way: dark text on pale fills */
-  --color-red-200: oklch(39.6% 0.141 25.723);
-  --color-red-300: oklch(44.4% 0.177 26.899);
-  --color-red-400: oklch(50.5% 0.213 27.518);
-  --color-red-800: oklch(80.8% 0.114 19.571);
-  --color-red-900: oklch(88.5% 0.062 18.334);
-  --color-red-950: oklch(97.1% 0.013 17.38);
-  --color-amber-200: oklch(41.4% 0.112 45.904);
-  --color-amber-300: oklch(47.3% 0.137 46.201);
-  --color-amber-400: oklch(50% 0.15 48);
-  --color-amber-700: oklch(80% 0.15 80);
-  --color-amber-800: oklch(87.9% 0.169 91.605);
-  --color-amber-900: oklch(92.4% 0.12 95.746);
-  --color-amber-950: oklch(98.7% 0.022 95.277);
-  --color-emerald-100: oklch(26.2% 0.051 172.552);
-  --color-emerald-200: oklch(37.8% 0.077 168.94);
-  --color-emerald-300: oklch(43.2% 0.095 166.913);
-  --color-emerald-400: oklch(48% 0.11 165.612);
-  --color-emerald-800: oklch(84.5% 0.143 164.978);
-  --color-emerald-900: oklch(90.5% 0.093 164.15);
-  --color-emerald-950: oklch(97.9% 0.021 166.113);
+
+  /* Status colors. Each text color meets WCAG AA (4.5:1) on --bg, on white and on its own soft fill. */
+  --danger: #9f1219;
+  --danger-soft: #fdf1f0;
+  --danger-line: #efb4ae;
+  --warn: #7a4300;
+  --warn-soft: #fff8e3;
+  --warn-line: #e6c46c;
+  --ok: #07603f;
+  --ok-soft: #effaf4;
+  --ok-line: #9bd8ba;
+  --ok-solid: #12895d; /* progress bar, done marks */
 }
 
 [data-theme="dark"] {
@@ -100,6 +91,17 @@
   --focus: #fceea8;
   color-scheme: dark;
 
+  --danger: #fca5a5;
+  --danger-soft: #2a1118;
+  --danger-line: #7f1d1d;
+  --warn: #fcd34d;
+  --warn-soft: #261b0d;
+  --warn-line: #78450f;
+  --ok: #6ee7b7;
+  --ok-soft: #0c1f1c;
+  --ok-line: #065f46;
+  --ok-solid: #10b981;
+
   /* the default greys at 500/600 are below 4.5:1 on the night background; lift them to AA */
   --color-neutral-500: #8a8497;
   --color-neutral-600: #827c90;
@@ -127,6 +129,16 @@
   --color-on-primary: var(--on-primary);
   --color-secondary: var(--secondary);
   --color-card: var(--card);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-line: var(--ok-line);
+  --color-ok-solid: var(--ok-solid);
   --shadow-soft: var(--shadow-soft);
   --shadow-card: var(--shadow-card);
   --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;

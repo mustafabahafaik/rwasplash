@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ATTACK_LABEL } from "@/lib/copy";
 import { loadDashboard } from "@/lib/dashboard";
 import type {
   AdvanceResult,
@@ -17,9 +18,12 @@ import { explorerTx } from "./TxStatus";
 
 type Action = "+1" | "+7" | "+30" | "attack" | "reset" | "fund" | "close";
 
+/** Dollar value of the connected account's shares around a demo action. */
+type Savings = { before: number; after: number };
+
 type Shown =
-  | { kind: "advance"; r: AdvanceResult }
-  | { kind: "attack"; r: AttackResult; savings?: { before: number; after: number } }
+  | { kind: "advance"; r: AdvanceResult; savings?: Savings }
+  | { kind: "attack"; r: AttackResult; savings?: Savings }
   | { kind: "reset"; r: ResetResult }
   | { kind: "fund"; r: FundCampaignResult }
   | { kind: "close"; r: CloseCampaignResult }
@@ -27,7 +31,7 @@ type Shown =
 
 const REASONS: Record<NavRejectReason, string> = {
   OutOfBand: "outside the allowed band ($0.90 - $1.50)",
-  IncreaseTooFast: "increase too fast (max +5 bps per day since the last accepted NAV)",
+  IncreaseTooFast: "increase too fast (max +0.05% per day since the last accepted NAV)",
   DropTooLarge: "drop larger than 5% (only the guardian can accept it)",
   FutureTimestamp: "timestamp in the future",
 };
@@ -58,11 +62,11 @@ function TxLinks({ txs }: { txs: DemoTx[] }) {
       {txs.map((t) => (
         <li key={t.label}>
           {t.hash ? (
-            <a className="underline opacity-80 hover:opacity-100" href={explorerTx(t.hash)} target="_blank" rel="noreferrer">
+            <a className="underline hover:no-underline" href={explorerTx(t.hash)} target="_blank" rel="noreferrer">
               {t.label}
             </a>
           ) : (
-            <span className="opacity-60">{t.label}</span>
+            <span>{t.label}</span>
           )}
         </li>
       ))}
@@ -73,7 +77,7 @@ function TxLinks({ txs }: { txs: DemoTx[] }) {
 function Restored({ r }: { r: ResetResult }) {
   const ok = r.sync.result === "Accepted";
   return (
-    <div className={`rounded-lg border px-3 py-2 text-sm ${ok ? "border-emerald-900 text-emerald-300" : "border-amber-900 text-amber-300"}`}>
+    <div className={`rounded-lg border px-3 py-2 text-sm ${ok ? "border-ok-line bg-ok-soft text-ok" : "border-warn-line bg-warn-soft text-warn"}`}>
       {ok ? `NAV restored: the oracle publishes ${nav(r.nav)} again and the vault accepted it.` : `NAV reset sent, but the vault answered ${r.sync.result}.`}
       <TxLinks txs={r.txs} />
     </div>
@@ -84,7 +88,7 @@ function Restored({ r }: { r: ResetResult }) {
 export type DemoDone = { kind: "advance"; days: number } | { kind: "attack" };
 
 type Props = {
-  /** Connected wallet, or null: every demo action is server-side, only the attack's savings line needs it. */
+  /** Connected wallet, or null: every demo action is server-side, only the savings lines need it. */
   address: string | null;
   onChanged: () => void;
   onDone?: (r: DemoDone) => void;
@@ -109,25 +113,26 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
 
   if (enabled === false) return null;
 
+  const readSavings = async () =>
+    address ? await loadDashboard(address).then((d) => d.sharesValue, () => null) : null;
+
   const run = async (action: Action) => {
     if (busy) return; // one demo request at a time (the server enforces it too)
     setBusy(action);
     setShown(null);
     try {
       if (action === "+1" || action === "+7" || action === "+30") {
+        const before = await readSavings();
         const r = await post<AdvanceResult>("/api/demo/advance", { days: Number(action.slice(1)) });
-        setShown({ kind: "advance", r });
+        const after = await readSavings();
+        setShown({ kind: "advance", r, savings: before !== null && after !== null ? { before, after } : undefined });
         onDone?.({ kind: "advance", days: r.days });
       } else if (action === "attack") {
-        const before = address ? await loadDashboard(address).catch(() => null) : null;
+        const before = await readSavings();
         const r = await post<AttackResult>("/api/demo/attack");
-        const after = address ? await loadDashboard(address).catch(() => null) : null;
+        const after = await readSavings();
         onDone?.({ kind: "attack" });
-        setShown({
-          kind: "attack",
-          r,
-          savings: before && after ? { before: before.sharesValue, after: after.sharesValue } : undefined,
-        });
+        setShown({ kind: "attack", r, savings: before !== null && after !== null ? { before, after } : undefined });
       } else if (action === "fund") {
         const r = await post<FundCampaignResult>("/api/demo/fund-campaign");
         setShown({ kind: "fund", r });
@@ -151,7 +156,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
       onClick={() => run(action)}
       disabled={busy !== null || !enabled}
       className={`rounded-[2px] border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
-        danger ? "border-red-900 text-red-300 hover:bg-red-950" : "border-neutral-700 hover:bg-neutral-900"
+        danger ? "border-danger-line text-danger hover:bg-danger-soft" : "border-neutral-700 hover:bg-neutral-900"
       }`}
     >
       {busy === action ? "Working…" : label}
@@ -170,8 +175,8 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
         {button("+1", "+1 day")}
         {button("+7", "+7 days")}
         {button("+30", "+30 days")}
-        {button("attack", "Simulate NAV attack", true)}
-        {button("reset", "Reset NAV")}
+        {button("attack", ATTACK_LABEL, true)}
+        {button("reset", "Reset demo")}
       </div>
       <div className="flex flex-wrap gap-2">
         {button("fund", "Fund campaign (1,000 USDC, 30 days)")}
@@ -180,12 +185,12 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
       {busy && (
         <p className="text-sm text-neutral-400" role="status">
           <span className="mr-1 inline-block animate-pulse">●</span>
-          Sending testnet transactions… this takes 10-30 seconds.
+          Sending testnet transactions… this takes 10-60 seconds.
         </p>
       )}
 
       {shown?.kind === "error" && (
-        <div className="rounded-lg border border-red-900 px-3 py-2 text-sm text-red-300">{shown.text}</div>
+        <div className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{shown.text}</div>
       )}
 
       {shown?.kind === "advance" && (
@@ -195,29 +200,40 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
           )}
           <div
             className={`rounded-lg border px-3 py-2 text-sm ${
-              shown.r.sync.result === "Accepted" ? "border-emerald-900 text-emerald-300" : "border-amber-900 text-amber-300"
+              shown.r.sync.result === "Accepted" ? "border-ok-line bg-ok-soft text-ok" : "border-warn-line bg-warn-soft text-warn"
             }`}
           >
             +{shown.r.days} {shown.r.days === 1 ? "day" : "days"}: NAV {nav(shown.r.before)} → {nav(shown.r.after)}{" "}
             {shown.r.sync.result === "Accepted"
               ? "(accepted by the vault)"
               : `(vault answered ${shown.r.sync.result}${shown.r.sync.reason ? `: ${REASONS[shown.r.sync.reason]}` : ""})`}
+            {shown.savings && shown.savings.before > 0 && (
+              <p className="mt-1 font-medium">
+                Your savings {usd(shown.savings.before)} → {usd(shown.savings.after)} (
+                {shown.savings.after >= shown.savings.before ? "+" : "-"}
+                {usd(Math.abs(shown.savings.after - shown.savings.before))})
+              </p>
+            )}
+            {shown.r.campaignRenewed && <p className="mt-1">A new sponsor campaign started.</p>}
             <TxLinks txs={shown.r.txs} />
           </div>
+          {shown.r.campaignError && (
+            <div className="rounded-lg border border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn">{shown.r.campaignError}</div>
+          )}
         </div>
       )}
 
       {shown?.kind === "attack" && (
         <div className="flex flex-col gap-2">
           {shown.r.sync.result === "Rejected" ? (
-            <div className="rounded-lg border border-red-800 bg-red-950/40 px-3 py-2 text-sm text-red-200">
+            <div className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
               <p className="font-medium">
                 Vault rejected NAV {nav(shown.r.proposed)}, kept {nav(shown.r.after)}
               </p>
-              <p className="mt-1 text-red-300">
+              <p className="mt-1 text-danger">
                 Reason: {shown.r.sync.reason ? REASONS[shown.r.sync.reason] : "NavRejected"}.
               </p>
-              <p className="mt-1 text-red-300">
+              <p className="mt-1 text-danger">
                 Vault NAV before {nav(shown.r.before)}, after {nav(shown.r.after)}
                 {shown.r.before === shown.r.after ? " (unchanged)" : ""}.
                 {shown.savings && (
@@ -231,14 +247,14 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
               <TxLinks txs={shown.r.txs} />
             </div>
           ) : (
-            <div className="rounded-lg border border-amber-900 px-3 py-2 text-sm text-amber-300">
+            <div className="rounded-lg border border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn">
               The vault answered {shown.r.sync.result} to NAV {nav(shown.r.proposed)}; its NAV is {nav(shown.r.after)}.
               <TxLinks txs={shown.r.txs} />
             </div>
           )}
           {shown.r.restore && <Restored r={shown.r.restore} />}
           {shown.r.restoreError && (
-            <div className="rounded-lg border border-amber-900 px-3 py-2 text-sm text-amber-300">{shown.r.restoreError}</div>
+            <div className="rounded-lg border border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn">{shown.r.restoreError}</div>
           )}
         </div>
       )}
@@ -246,7 +262,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
       {shown?.kind === "reset" && <Restored r={shown.r} />}
 
       {shown?.kind === "fund" && (
-        <div className="rounded-lg border border-emerald-900 px-3 py-2 text-sm text-emerald-300">
+        <div className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok">
           Campaign funded: the sponsor deposited {usd(shown.r.usdc)}; budget {usd(shown.r.budgetUsd)}{" "}
           streams to savers over {shown.r.days} days.
           <TxLinks txs={shown.r.txs} />
@@ -254,7 +270,7 @@ export default function DemoPanel({ address, onChanged, onDone }: Props) {
       )}
 
       {shown?.kind === "close" && (
-        <div className="rounded-lg border border-emerald-900 px-3 py-2 text-sm text-emerald-300">
+        <div className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok">
           Campaign closed. Unspent budget returned to the sponsor: {usd(shown.r.returnedUsd)}.
           <TxLinks txs={shown.r.txs} />
         </div>

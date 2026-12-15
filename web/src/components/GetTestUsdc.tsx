@@ -65,7 +65,7 @@ export default function GetTestUsdc({ address, onDone }: Props) {
             )}
           </>
         )}
-        {status.kind === "error" && <span className="text-red-400">{status.text}</span>}
+        {status.kind === "error" && <span className="text-danger">{status.text}</span>}
       </p>
       <button
         onClick={run}

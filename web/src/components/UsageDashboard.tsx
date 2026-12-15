@@ -55,7 +55,7 @@ export default function UsageDashboard() {
   const campaignText = !c ? "…" : !c.exists ? "None yet" : c.active ? "Active" : c.closed ? "Closed" : "Ended";
   const campaignSub = !c?.exists
     ? "sponsor-funded savings rewards"
-    : `${c.active ? `${c.daysLeft.toFixed(1)} days left · ` : c.closed ? "" : "waiting to be closed · "}budget ${usd(c.budgetUsd)} · streamed ${usd(c.distributedUsd)}`;
+    : `${c.active ? `${c.daysLeft.toFixed(1)} days left · ` : c.closed ? "" : "next one starts soon · "}budget ${usd(c.budgetUsd)} · streamed ${usd(c.distributedUsd)}`;
 
   return (
     <>
@@ -66,7 +66,7 @@ export default function UsageDashboard() {
             {data ? `Updated ${data.updatedAt.toLocaleTimeString("en-US")} · every 15 s` : "Reading testnet…"}
           </span>
         </div>
-        {error && <p className="text-sm text-red-400">Could not read the vault: {error}</p>}
+        {error && <p className="text-sm text-danger">Could not read the vault: {error}</p>}
         {/* eight cards: four across on wide screens, two across below */}
         <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
           <Stat label="Total value locked" value={data ? usd(data.tvl) : "…"} sub="vault total assets at the accepted NAV" />

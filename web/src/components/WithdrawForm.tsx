@@ -106,7 +106,7 @@ export default function WithdrawForm({ address, data, onDone }: Props) {
           </span>
         </p>
       </div>
-      {problem && <p className="text-sm text-amber-400">{problem}</p>}
+      {problem && <p className="text-sm text-warn">{problem}</p>}
 
       <button
         onClick={submit}

@@ -22,6 +22,10 @@ import type {
 const DEMO_APR_BPS = 350;
 /** The attack NAV: 1.31, a +22 % jump from 1.07 (CLAUDE.md test 9). */
 const ATTACK_NAV = BigInt(13_100_000);
+/** "+N days" stops above this oracle NAV (the vault's own band ends at 1.50). */
+const MAX_DEMO_NAV = BigInt(13_000_000);
+/** "+N days" stops once the demo clock runs more than this many days ahead of real time. */
+const MAX_DEMO_AHEAD_DAYS = 365;
 
 export const demoEnabled = () => process.env.DEMO_MODE === "true";
 
@@ -136,18 +140,42 @@ export async function freshAsOf(after: bigint): Promise<bigint> {
 
 // ---------------------------------------------------------------- actions
 
-/** Republish the NAV the vault accepted, with a new date, then sync it. */
+/**
+ * "Reset demo": republish the NAV the vault accepted, with a new date, then sync it.
+ * That is the only value that always works: a fixed default such as 1.07 could be a
+ * > 5 % drop, which the vault refuses (NavPending) until the guardian steps in.
+ * The clock is NOT reset and cannot be: MockEtherfuse only adds to its offset, and the
+ * vault's timestamps (NAV, queue, vesting) rely on time never going back. Only a new
+ * deployment (scripts/fresh-deploy.ps1) starts again at +0 days.
+ */
 export async function resetNav(): Promise<ResetResult> {
   const info = await navInfo();
   const asOf = await freshAsOf(info.oracle_as_of > info.as_of ? info.oracle_as_of : info.as_of);
   const ef = await etherfuseClient(signer("NAV_UPDATER_SECRET"));
-  const set = await send("Reset NAV: oracle set_nav", ef.set_nav({ nav: info.nav, as_of: asOf }));
-  const synced = await syncNav("Reset NAV: vault sync_nav");
+  const set = await send("Reset demo: oracle set_nav", ef.set_nav({ nav: info.nav, as_of: asOf }));
+  const synced = await syncNav("Reset demo: vault sync_nav");
   return { nav: toNav(info.nav), sync: synced.sync, txs: [set.tx, synced.tx] };
+}
+
+/** Keeps repeated "+N days" clicks from pushing the shared demo out of its useful range. */
+function assertWithinDemoLimits(info: { oracle_nav: bigint; now: bigint }) {
+  if (info.oracle_nav > MAX_DEMO_NAV) {
+    throw new DemoFailure(409, "Demo limit reached, press Reset demo.");
+  }
+  // vault now() = ledger time + demo offset, and the ledger follows real time within seconds.
+  const aheadDays = (Number(info.now) - Date.now() / 1000) / DAY_SECS;
+  if (aheadDays > MAX_DEMO_AHEAD_DAYS) {
+    // Reset demo cannot lift this one (see resetNav), so do not send people there.
+    throw new DemoFailure(
+      409,
+      `Demo limit reached: the shared demo clock is already ${Math.floor(aheadDays)} days ahead and cannot go back. Everything else still works.`,
+    );
+  }
 }
 
 export async function advance(days: number): Promise<AdvanceResult> {
   let info = await navInfo();
+  assertWithinDemoLimits(info);
   // After an attack the oracle may still publish a NAV the vault refused;
   // demo_advance would grow that value, so restore the accepted one first.
   let resetFirst: ResetResult | undefined;
@@ -161,7 +189,19 @@ export async function advance(days: number): Promise<AdvanceResult> {
   const adv = await send(`+${days} days: oracle demo_advance`, ef.demo_advance({ days, apr_bps: DEMO_APR_BPS }));
   const synced = await syncNav(`+${days} days: vault sync_nav`);
   const after = toNav((await navInfo()).nav);
-  return { kind: "advance", days, before, after, sync: synced.sync, txs: [adv.tx, synced.tx], resetFirst };
+  const result: AdvanceResult = { kind: "advance", days, before, after, sync: synced.sync, txs: [adv.tx, synced.tx], resetFirst };
+  try {
+    const renewed = await renewEndedCampaign();
+    if (renewed) {
+      result.campaignRenewed = true;
+      result.txs.push(...renewed.txs);
+    }
+  } catch (e) {
+    // The clock did move: report that, and let the next advance (or the keepalive) retry the campaign.
+    console.error("demo advance: campaign renewal failed", e);
+    result.campaignError = "The sponsor campaign ended and could not be renewed. Use “Fund campaign” to start a new one.";
+  }
+  return result;
 }
 
 export async function attack(): Promise<AttackResult> {
@@ -187,7 +227,7 @@ export async function attack(): Promise<AttackResult> {
   } catch (e) {
     console.error("demo attack: automatic reset failed", e);
     result.restoreError =
-      e instanceof DemoFailure ? e.message : "Restoring the NAV failed. Use “Reset NAV” to try again.";
+      e instanceof DemoFailure ? e.message : "Restoring the NAV failed. Use “Reset demo” to try again.";
   }
   return result;
 }
@@ -254,7 +294,7 @@ export async function fundCampaign(): Promise<FundCampaignResult> {
   if (paused) throw new DemoFailure(409, "The vault is paused: campaigns cannot be funded right now.");
   const mode = typeof nav.mode === "string" ? nav.mode : nav.mode.tag;
   if (mode !== "Normal") throw new DemoFailure(409, "The vault is in exit-only mode: campaigns cannot be funded.");
-  if (!nav.fresh) throw new DemoFailure(409, "The NAV is stale. Use “Reset NAV” first, then fund the campaign.");
+  if (!nav.fresh) throw new DemoFailure(409, "The NAV is stale. Use “Reset demo” first, then fund the campaign.");
 
   const sponsorKp = keypair("SPONSOR_SECRET");
   const sponsor = sponsorKp.publicKey();
@@ -304,6 +344,19 @@ export async function closeCampaign(): Promise<CloseCampaignResult> {
     returnedUsd: await sharesToUsd(closed.result),
     txs: [closed.tx],
   };
+}
+
+/**
+ * Once the last campaign has ended: close it (if nobody did) and fund the next one, so there is
+ * always a campaign to show. Does nothing while one runs or before the first one. Safe to repeat.
+ */
+export async function renewEndedCampaign(): Promise<{ txs: DemoTx[] } | undefined> {
+  const info = await view((await vaultClient()).reward_info());
+  if (!info.sponsor || info.active) return undefined;
+  const txs: DemoTx[] = [];
+  if (!info.closed) txs.push(...(await closeCampaign()).txs);
+  txs.push(...(await fundCampaign()).txs);
+  return { txs };
 }
 
 // ---------------------------------------------------------------- route glue

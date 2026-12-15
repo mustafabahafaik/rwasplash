@@ -37,7 +37,7 @@ export default function Economics() {
     <section className="flex flex-col gap-4">
       <div>
         <h2 className="text-2xl font-semibold">Economics</h2>
-        <p className="mt-2 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
+        <p className="mt-2 rounded-lg border border-warn-line bg-warn-soft px-3 py-2 text-sm text-warn">
           Assumes 3.5% USTRY net yield; partnerships are unsigned.
         </p>
       </div>
@@ -64,8 +64,8 @@ export default function Economics() {
           title="Protocol revenue"
           head={["Scenario", "Per year", "Notes"]}
           rows={[
-            ["On-chain only", "~19-23 bps of TVL", "performance fee, exit fees, buy_ustry spread"],
-            ["With partnerships", "~46-52 bps of TVL", "unsigned"],
+            ["On-chain only", "~0.19-0.23% of TVL", "performance fee, exit fees, buy_ustry spread"],
+            ["With partnerships", "~0.46-0.52% of TVL", "unsigned"],
           ]}
         />
         <Table

@@ -26,7 +26,7 @@ const dollars = (v: bigint) => usd(fromUnits(v, DECIMALS));
 
 const STATUS_STYLE: Record<RequestStatusTag, string> = {
   Pending: "border-neutral-700 text-neutral-300",
-  Settled: "border-emerald-800 text-emerald-300",
+  Settled: "border-ok-line text-ok",
   Claimed: "border-neutral-800 text-neutral-500",
 };
 
@@ -164,7 +164,7 @@ export default function QueueForm({ address, data, onDone }: Props) {
           </span>
         </p>
       </div>
-      {problem && <p className="text-sm text-amber-400">{problem}</p>}
+      {problem && <p className="text-sm text-warn">{problem}</p>}
 
       <button
         onClick={submit}
@@ -191,7 +191,7 @@ export default function QueueForm({ address, data, onDone }: Props) {
             Process queue{pendingInVault > 0 ? ` (${pendingInVault} pending)` : ""}
           </button>
         </div>
-        {processProblem && pendingInVault > 0 && <p className="text-xs text-amber-400">{processProblem}</p>}
+        {processProblem && pendingInVault > 0 && <p className="text-xs text-warn">{processProblem}</p>}
 
         {rows.length === 0 ? (
           <p className="text-sm text-neutral-600">No open requests.</p>

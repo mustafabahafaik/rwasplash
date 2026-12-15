@@ -40,8 +40,8 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 2. **Get test USDC**: 1,000 test USDC once a day. Passkey accounts need no trustline; a wallet account approves one USDC trustline first.
 3. **Deposit 100 USDC**: you receive about 100 spUSD vault shares.
 4. **+30 days** in the demo panel: NAV and campaign rewards accrue. **Claim to vesting** starts the 90-day vesting.
-5. **Withdraw instantly**: paid from the liquidity buffer with a 10 bps fee; the remaining daily limit is shown.
-6. **Attack**: a fake NAV of 1.31 (+22%) is posted to the oracle. The vault rejects it and keeps the old price.
+5. **Withdraw $20 instantly**: paid from the liquidity buffer with a 0.1% fee; the remaining daily limit is shown.
+6. **Attack: post fake NAV $1.31**: a price of $1.31 (+22%) is posted to the oracle. The vault rejects it and keeps the old price.
 
 > [!NOTE]
 > The demo panel moves a shared demo clock forward, so dates in the app are shown relative to that clock.

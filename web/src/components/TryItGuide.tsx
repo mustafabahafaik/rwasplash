@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ATTACK_LABEL } from "@/lib/copy";
 
 /**
  * "Try it in 60 seconds": six steps that tick themselves from data the page
@@ -18,7 +19,7 @@ export type GuideSignals = {
   advanced30: boolean;
   /** An instant withdrawal ran this session. */
   withdrew: boolean;
-  /** "Simulate NAV attack" returned from the demo route. */
+  /** The attack button (ATTACK_LABEL) returned from the demo route. */
   attacked: boolean;
 };
 
@@ -50,14 +51,14 @@ const STEPS: { key: keyof GuideSignals; short: string; text: string; target: str
   },
   {
     key: "withdrew",
-    short: "Withdraw instantly",
-    text: "Withdraw instantly",
+    short: "Withdraw $20 instantly",
+    text: "Withdraw $20 instantly (paid now from the vault's USDC buffer)",
     target: ["withdraw", "connect-wallet"],
   },
   {
     key: "attacked",
-    short: "Press “Attack” (fake NAV)",
-    text: "Press “Attack”: the vault rejects a fake NAV",
+    short: ATTACK_LABEL,
+    text: `Press “${ATTACK_LABEL}”: the vault rejects it`,
     target: ["demo-controls"],
   },
 ];
@@ -140,7 +141,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
 
   return (
     <section
-      className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-6"
+      className="rounded-xl border border-ok-line bg-ok-soft p-6"
       aria-label="Try it in 60 seconds"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -154,7 +155,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
             {shown ? "▾" : "▸"}
           </span>
           {allDone ? (
-            <span className="text-emerald-300">
+            <span className="text-ok">
               Try it in 60 seconds · all done
             </span>
           ) : (
@@ -184,7 +185,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
                   aria-label={done ? "done" : "to do"}
                   className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
                     done
-                      ? "border-emerald-500 bg-emerald-500 text-ink"
+                      ? "border-ok-solid bg-ok-solid text-ink"
                       : "border-neutral-600 text-neutral-500"
                   }`}
                 >
@@ -205,7 +206,7 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
                 <button
                   type="button"
                   onClick={() => go(s.target)}
-                  className="shrink-0 text-xs text-emerald-400 underline hover:text-emerald-300"
+                  className="shrink-0 text-xs text-ok underline hover:text-ok"
                 >
                   Go
                 </button>

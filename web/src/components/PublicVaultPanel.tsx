@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { ago } from "@/lib/demoClock";
 import { friendlyError } from "@/lib/errors";
-import { usd } from "@/lib/format";
+import { NAV_HELP } from "@/lib/copy";
+import { usd, modeLabel } from "@/lib/format";
 import { loadPublicVault, type PublicVault } from "@/lib/publicVault";
 import { REFRESHING_NAV, useNavKeepalive } from "@/hooks/useNavKeepalive";
 
@@ -52,15 +53,16 @@ export default function PublicVaultPanel({ refreshKey }: { refreshKey: number })
         <h2 className="font-medium">The vault right now (testnet)</h2>
         <span className="text-xs text-neutral-500">Public data, no wallet needed · refreshes every 15 s</span>
       </div>
-      {error && !v && <p className="text-sm text-red-400">Could not read the vault: {error}</p>}
+      {error && !v && <p className="text-sm text-danger">Could not read the vault: {error}</p>}
       <div className="grid gap-3 @sm:grid-cols-2 @3xl:grid-cols-3">
         <Card label="USTRY NAV (accepted)">
           <p className="font-mono text-2xl">{v ? `$${v.nav.toFixed(4)}` : "…"}</p>
+          <p className="mt-1 text-xs text-neutral-500">{NAV_HELP}</p>
           {v && (
             <p className="mt-1 text-xs text-neutral-500">
               updated {ago(v.navAsOf, v.now)} (demo clock)
-              {!v.navFresh && <span className="ml-1 text-amber-400">· stale</span>}
-              {refreshing && <span className="ml-1 text-amber-400">· {REFRESHING_NAV}</span>}
+              {!v.navFresh && <span className="ml-1 text-warn">· stale</span>}
+              {refreshing && <span className="ml-1 text-warn">· {REFRESHING_NAV}</span>}
             </p>
           )}
         </Card>
@@ -71,7 +73,7 @@ export default function PublicVaultPanel({ refreshKey }: { refreshKey: number })
         <Card label="Vault mode">
           {v ? (
             <>
-              <p className={`text-2xl font-medium ${v.mode === "Normal" ? "text-emerald-400" : "text-red-400"}`}>{v.mode}</p>
+              <p className={`text-2xl font-medium ${v.mode === "Normal" ? "text-ok" : "text-danger"}`}>{modeLabel(v.mode)}</p>
               <p className="mt-1 text-xs text-neutral-500">
                 {v.paused ? "Paused by the guardian: deposits and instant exits stopped" : v.mode === "Normal" ? "Deposits and exits open" : "Exits only, deposits closed"}
               </p>
