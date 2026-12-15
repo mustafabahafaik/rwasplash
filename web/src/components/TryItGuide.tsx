@@ -57,6 +57,7 @@ const STEPS: { key: keyof GuideSignals; text: string; target: string[] }[] = [
 
 const STORE_KEY = "rwasplash.guide.v1";
 type Stored = { done: (keyof GuideSignals)[]; open: boolean };
+const FRESH: Stored = { done: [], open: true };
 
 function readStore(): Stored {
   try {
@@ -71,7 +72,7 @@ function readStore(): Stored {
   } catch {
     // Storage blocked or bad JSON: start fresh.
   }
-  return { done: [], open: true };
+  return FRESH;
 }
 
 function writeStore(s: Stored) {
@@ -93,8 +94,9 @@ function go(ids: string[]) {
 }
 
 export default function TryItGuide({ signals }: { signals: GuideSignals }) {
-  // null until mounted: localStorage is browser-only.
-  const [store, setStore] = useState<Stored | null>(null);
+  // The server render and the first paint show the fresh guide (open, nothing done), so the page does
+  // not jump; the stored state (browser-only) is read right after mount.
+  const [store, setStore] = useState<Stored>(FRESH);
 
   useEffect(() => {
     setStore(readStore()); // eslint-disable-line react-hooks/set-state-in-effect -- read browser storage once after mount
@@ -102,7 +104,6 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
 
   // Record newly finished steps (sticky).
   useEffect(() => {
-    if (!store) return;
     const fresh = STEPS.filter(
       (s) => signals[s.key] && !store.done.includes(s.key),
     ).map((s) => s.key);
@@ -116,8 +117,6 @@ export default function TryItGuide({ signals }: { signals: GuideSignals }) {
     writeStore(next);
     setStore(next); // eslint-disable-line react-hooks/set-state-in-effect -- derived from props, persisted
   }, [signals, store]);
-
-  if (!store) return <div className="h-10" aria-hidden />;
 
   const update = (s: Stored) => {
     writeStore(s);

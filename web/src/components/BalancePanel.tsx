@@ -16,13 +16,8 @@ function Card({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export default function BalancePanel({ data: d, error }: Props) {
-  if (!d) {
-    return error ? (
-      <p className="text-sm text-red-400">Could not read balances: {error}</p>
-    ) : (
-      <p className="text-sm text-neutral-500">Reading balances from testnet…</p>
-    );
-  }
+  if (!d && error) return <p className="text-sm text-red-400">Could not read balances: {error}</p>;
+  if (!d) return <BalanceSkeleton />;
 
   return (
     <section className="flex flex-col gap-3">
@@ -80,6 +75,47 @@ export default function BalancePanel({ data: d, error }: Props) {
       <p className="text-xs text-neutral-600">
         Updated {d.updatedAt.toLocaleTimeString("en-US")} · refreshes every 15 s
         {error && <span className="ml-2 text-red-400">last refresh failed: {error}</span>}
+      </p>
+    </section>
+  );
+}
+
+/** While the first read is on its way: the same cards, the same heights, so nothing moves when it lands. */
+function BalanceSkeleton() {
+  const wait = <p className="font-mono text-2xl text-neutral-600">…</p>;
+  const sub = <p className="mt-1 text-xs text-neutral-500">&nbsp;</p>;
+  return (
+    <section className="flex flex-col gap-3" aria-busy="true">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card label="USDC in your wallet">{wait}</Card>
+        <Card label="Your savings (spUSD)">
+          {wait}
+          {sub}
+        </Card>
+        <Card label="USTRY NAV (accepted by the vault)">
+          {wait}
+          {sub}
+        </Card>
+        <Card label="Vault mode">
+          <p className="text-2xl font-medium text-neutral-600">…</p>
+          {sub}
+        </Card>
+        <Card label="Instant withdrawals left today">
+          <div className="flex flex-col gap-1">
+            <p className="flex items-baseline justify-between gap-4">
+              <span className="text-sm text-neutral-400">You</span>
+              <span className="font-mono text-xl text-neutral-600">…</span>
+            </p>
+            <p className="flex items-baseline justify-between gap-4">
+              <span className="text-sm text-neutral-400">Whole vault</span>
+              <span className="font-mono text-xl text-neutral-600">…</span>
+            </p>
+          </div>
+          {sub}
+        </Card>
+      </div>
+      <p className="text-xs text-neutral-600" role="status">
+        Reading balances from testnet…
       </p>
     </section>
   );

@@ -5,7 +5,7 @@ import { connectWallet, disconnectWallet, networkWarning, usingPasskey, walletNa
 import { shortAddress } from "@/lib/format";
 
 type Props = {
-  /** undefined while the stored address is not read yet (first render). */
+  /** undefined while the stored address is not read yet (server render and hydration). */
   address: string | null | undefined;
   onMessage: (msg: { error?: string; warning?: string }) => void;
 };
@@ -43,8 +43,6 @@ export default function WalletButton({ address, onMessage }: Props) {
     await disconnectWallet();
   };
 
-  if (address === undefined) return <div className="h-9 w-32" aria-hidden />;
-
   if (address) {
     return (
       <div className="flex items-center gap-3">
@@ -62,8 +60,11 @@ export default function WalletButton({ address, onMessage }: Props) {
     );
   }
 
+  // Also the server render and the first paint (address not read yet): most visitors are not connected,
+  // so the bar does not move; for a remembered wallet [data-guest-view] keeps it hidden until it swaps.
   return (
     <button
+      data-guest-view={address === undefined ? "" : undefined}
       onClick={connect}
       disabled={busy}
       className="rounded-[2px] bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hi disabled:opacity-60"

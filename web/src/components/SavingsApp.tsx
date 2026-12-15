@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { config } from "@/lib/config";
 import { getStoredAddress, subscribeAddress } from "@/lib/wallet";
 import { useDashboard } from "@/hooks/useDashboard";
@@ -48,6 +48,11 @@ export default function SavingsApp() {
     getStoredAddress,
     () => undefined,
   );
+  // The head script marks html[data-wallet] when a wallet is remembered, which hides the guest view's
+  // first paint (no flash of "Connect your wallet"); drop the mark once we know there is none.
+  useEffect(() => {
+    if (address === null) document.documentElement.removeAttribute("data-wallet");
+  }, [address]);
   const [message, setMessage] = useState<{ error?: string; warning?: string }>(
     {},
   );
@@ -101,8 +106,9 @@ export default function SavingsApp() {
         <p className="text-sm text-neutral-500">
           Vault not deployed yet: run scripts\deploy-vault.ps1
         </p>
-      ) : address === undefined ? null : address === null ? (
-        <>
+      ) : !address ? (
+        // also the server render and the first paint (address not read yet): the page keeps its layout
+        <div data-guest-view={address === undefined ? "" : undefined} className="contents">
           <TryItGuide signals={guideSignals(null, null, txs, demo)} />
           <section
             id="connect-wallet"
@@ -122,7 +128,7 @@ export default function SavingsApp() {
             onChanged={() => recordTx()}
             onDone={onDemoDone}
           />
-        </>
+        </div>
       ) : (
         <Connected
           address={address}

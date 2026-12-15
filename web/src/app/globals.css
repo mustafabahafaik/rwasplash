@@ -243,3 +243,8 @@ html[data-intro] [data-logo-target] {
     animation: none;
   }
 }
+
+/* /app: the guest view is the server render; hide it while a remembered wallet is being read (SavingsApp). */
+html[data-wallet] [data-guest-view] {
+  visibility: hidden;
+}
