@@ -42,7 +42,9 @@ export const viewport: Viewport = {
 
 // Applies the saved theme before the first paint (light by default), so the page never flashes.
 // Kept in step with ThemeToggle.tsx (same storage key).
-const THEME_SCRIPT = `(function(){var d=document.documentElement,t="light";try{var s=localStorage.getItem("rwas-theme");if(s==="dark"||s==="light")t=s}catch(e){}d.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#0E0B14":"#FAF7F2")})()`;
+// It also decides whether the opening intro plays (IntroLogo): first landing visit of the session, motion
+// allowed. If the intro code never takes over (data-intro stays "1"), the page is shown after 5 s anyway.
+const THEME_SCRIPT = `(function(){var d=document.documentElement,t="light";try{var s=localStorage.getItem("rwas-theme");if(s==="dark"||s==="light")t=s}catch(e){}d.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#0E0B14":"#FAF7F2");try{if(location.pathname==="/"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&!sessionStorage.getItem("rwas-intro")){sessionStorage.setItem("rwas-intro","1");d.setAttribute("data-intro","1");setTimeout(function(){if(d.getAttribute("data-intro")==="1")d.removeAttribute("data-intro")},5000)}}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

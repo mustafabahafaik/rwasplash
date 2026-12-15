@@ -57,7 +57,12 @@ export default function SaturnHero() {
     let ctl: SaturnController | null = null;
     let disposed = false;
     let inView = true;
-    const sync = () => ctl?.setRunning(inView && document.visibilityState === "visible");
+    // the opening intro (IntroLogo) holds the scene until its logo starts flying into the bar
+    const held = () => {
+      const v = document.documentElement.getAttribute("data-intro");
+      return v === "1" || v === "play";
+    };
+    const sync = () => ctl?.setRunning(inView && document.visibilityState === "visible" && !held());
 
     // Start after the page has loaded and gone idle: the copy is the LCP, the scene fades in after it.
     const start = () => {
@@ -118,8 +123,13 @@ export default function SaturnHero() {
       if (e.pointerType !== "mouse")
         ctl?.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1, false);
     };
-    const themeObserver = new MutationObserver(() => ctl?.setTheme(currentTheme()));
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const themeObserver = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.attributeName === "data-theme") ctl?.setTheme(currentTheme());
+        else sync();
+      }
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-intro"] });
     const onScroll = () => ctl?.scroll(window.scrollY);
     const onMotion = () => ctl?.setReduced(reducedMq.matches);
     window.addEventListener("pointermove", onPointer, { passive: true });

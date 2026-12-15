@@ -1,4 +1,5 @@
 import Link from "next/link";
+import IntroLogo from "@/components/IntroLogo";
 import Logo from "@/components/Logo";
 import SaturnStage from "@/components/SaturnStage";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -38,8 +39,8 @@ export default function Home() {
 
       <main className={`flex min-h-0 w-full flex-1 flex-col justify-end pb-4 wide:justify-center wide:pb-0 ${PAD_X}`}>
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-pink-strong">Built on Stellar · Testnet</p>
-          <h1 className="mt-[clamp(12px,2svh,24px)] text-[clamp(48px,min(7vw,13svh),128px)] leading-[0.98] tracking-tight">
+          <p data-intro-in="0" className="text-xs uppercase tracking-[0.2em] text-pink-strong">Built on Stellar · Testnet</p>
+          <h1 data-intro-in="0" className="mt-[clamp(12px,2svh,24px)] text-[clamp(48px,min(7vw,13svh),128px)] leading-[0.98] tracking-tight">
             <span className="whitespace-nowrap">Put idle Treasuries</span>
             <br />
             <span className="whitespace-nowrap">
@@ -50,10 +51,10 @@ export default function Home() {
               .
             </span>
           </h1>
-          <p className="mt-[clamp(16px,2.5svh,32px)] max-w-[min(30rem,100%)] text-base text-muted wide:max-w-[clamp(26rem,30vw,36rem)] wide:text-[clamp(1.05rem,1.15vw,1.35rem)]">
+          <p data-intro-in="1" className="mt-[clamp(16px,2.5svh,32px)] max-w-[min(30rem,100%)] text-base text-muted wide:max-w-[clamp(26rem,30vw,36rem)] wide:text-[clamp(1.05rem,1.15vw,1.35rem)]">
             A NAV-priced savings vault for tokenized US T-bills. Sign in with a passkey: no wallet, no XLM.
           </p>
-          <div className="mt-[clamp(20px,4svh,44px)] flex flex-wrap gap-3">
+          <div data-intro-in="2" className="mt-[clamp(20px,4svh,44px)] flex flex-wrap gap-3">
             <Link
               href="/app"
               prefetch={false}
@@ -72,6 +73,9 @@ export default function Home() {
           </div>
         </div>
       </main>
+
+      {/* opening intro: plays once per session over the already rendered page (aria-hidden) */}
+      <IntroLogo />
 
       <footer className={`w-full shrink-0 pb-[clamp(16px,2.5svh,32px)] pt-3 text-xs text-muted ${PAD_X}`}>
         Testnet demo · no real funds · not audited

@@ -1,11 +1,13 @@
 /**
- * RWASplash logo: a small planet (pink to butter gradient) with a thin butter ring tilted -20 degrees.
+ * RWASplash logo: a small planet (pink to butter gradient) with a thin butter ring tilted -20 degrees,
+ * then the word, one span per letter, each letter crossed by a small ring trace (the opening intro draws them).
  * The back half of the ring is drawn before the planet, the front half after it.
+ * All sizes are in em of an 18px base, so IntroLogo can render the very same logo larger and fly it into place.
  * Server-safe (no hooks); pass a distinct `id` when two marks share a page.
  */
-export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: number; id?: string; className?: string }) {
+export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: number | string; id?: string; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={className}>
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={className} overflow="visible">
       <defs>
         <linearGradient id={`${id}-planet`} x1="0.15" y1="0.1" x2="0.85" y2="0.95">
           <stop offset="0" stopColor="#FCEEA8" />
@@ -14,26 +16,65 @@ export function LogoMark({ size = 28, id = "rwas-mark", className }: { size?: nu
       </defs>
       <g transform="rotate(-20 16 16)">
         {/* back half of the ring (upper arc), behind the planet */}
-        <path d="M1.5 16 A14.5 4.6 0 0 1 30.5 16" fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
+        <path data-part="ring" d="M1.5 16 A14.5 4.6 0 0 1 30.5 16" pathLength={1} fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
       </g>
-      <circle cx="16" cy="16" r="8.6" fill={`url(#${id}-planet)`} />
+      <circle data-part="planet" cx="16" cy="16" r="8.6" fill={`url(#${id}-planet)`} />
       <g transform="rotate(-20 16 16)">
-        {/* front half (lower arc): an ink gap first so it reads as passing in front */}
-        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="var(--bg)" strokeWidth="3.4" strokeLinecap="round" />
-        <path d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
+        {/* front half (lower arc): a background-colored gap first so it reads as passing in front */}
+        <path data-part="ring2" d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" pathLength={1} fill="none" stroke="var(--bg)" strokeWidth="3.4" strokeLinecap="round" />
+        <path data-part="ring2" d="M30.5 16 A14.5 4.6 0 0 1 1.5 16" pathLength={1} fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeLinecap="round" />
       </g>
     </svg>
   );
 }
 
-export default function Logo({ size = 28, id }: { size?: number; id?: string }) {
+/** The word, letter by letter: "RWA" in Geist semibold, "Splash" in Instrument Serif italic. */
+export const LOGO_LETTERS = ["R", "W", "A", "S", "p", "l", "a", "s", "h"].map((ch, i) => ({ ch, serif: i >= 3 }));
+
+// where each letter's ring trace sits (left and top of the trace box, in % of the letter box), so no two look alike
+const TRACE_AT: ReadonlyArray<readonly [number, number]> = [
+  [10, 34], [30, 52], [24, 40], [14, 30], [26, 46], [4, 26], [30, 54], [22, 36], [28, 44],
+];
+
+export const letterClass = (serif: boolean) =>
+  `relative inline-block ${serif ? "font-serif text-[1.1556em] font-normal italic" : "font-sans font-semibold tracking-tight"}`;
+
+/** A small tilted ring arc across a letter: about 40% of its height long, butter and pink in turn. */
+export function LetterTrace({ i }: { i: number }) {
+  const [x, y] = TRACE_AT[i % TRACE_AT.length];
   return (
-    <span className="inline-flex items-center gap-2 text-text">
-      <LogoMark size={size} id={id} />
-      <span className="text-lg leading-none">
-        <span className="font-sans font-semibold tracking-tight">RWA</span>
-        <span className="font-serif text-[1.3rem] italic">Splash</span>
-      </span>
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 36 14"
+      overflow="visible"
+      className="pointer-events-none absolute h-[0.14em] w-[0.36em] -rotate-20"
+      style={{ left: `${x}%`, top: `${y}%` }}
+    >
+      <path data-part="trace" d="M3 3 Q18 15 33 3" pathLength={1} fill="none" stroke={i % 2 ? "var(--pink)" : "var(--butter)"} strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** The letters with their traces (shared by the header logo and the intro, so both lay out the same). */
+export function LogoWord({ letterExtra }: { letterExtra?: (i: number) => React.ReactNode }) {
+  return (
+    <span className="whitespace-nowrap">
+      {LOGO_LETTERS.map((l, i) => (
+        <span key={i} data-letter={i} className={letterClass(l.serif)}>
+          {letterExtra ? letterExtra(i) : l.ch}
+          <LetterTrace i={i} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export default function Logo({ id }: { id?: string }) {
+  return (
+    <span data-logo-target="" className="inline-flex items-center gap-[0.4444em] text-[18px] leading-none text-text">
+      <LogoMark size="1.5556em" id={id} />
+      <LogoWord />
     </span>
   );
 }

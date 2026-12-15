@@ -139,7 +139,8 @@
   box-shadow: var(--shadow-card);
 }
 
-html {
+html,
+.intro-bg {
   background-color: var(--bg);
   background-image: radial-gradient(ellipse 70% 60% at 100% 0%, var(--bg-glow-1), transparent 70%),
     radial-gradient(ellipse 60% 55% at 0% 100%, var(--bg-glow-2), transparent 70%);
@@ -181,4 +182,35 @@ h2.font-medium:not(.text-sm) {
 [data-theme="dark"] .theme-icon-dark,
 :root:not([data-theme="dark"]) .theme-icon-light {
   display: none;
+}
+
+/* Opening intro (IntroLogo). The head script sets html[data-intro] when it should play (once per session,
+   on the landing, not with reduced motion); until then the overlay stays hidden. Initial states below are
+   what the animations start from, so nothing pops before the script takes over. */
+.intro-root {
+  display: none;
+}
+html[data-intro] .intro-root,
+.intro-root[data-demo] {
+  display: flex;
+}
+html[data-intro] [data-logo-target] {
+  visibility: hidden;
+}
+.intro-root [data-strip],
+.intro-root [data-card] {
+  opacity: 0;
+}
+.intro-root [data-card] {
+  transform-origin: 0 50%;
+}
+.intro-root [data-part="trace"],
+.intro-root [data-part^="ring"] {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.02;
+}
+.intro-root [data-part="planet"] {
+  transform: scale(0);
+  transform-box: fill-box;
+  transform-origin: center;
 }
