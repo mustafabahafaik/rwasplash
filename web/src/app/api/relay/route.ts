@@ -85,7 +85,7 @@ function validate(func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[])
 
 export async function POST(request: Request) {
   await connection();
-  const apiKey = process.env.CHANNELS_API_KEY;
+  const apiKey = process.env.CHANNELS_API_KEY?.trim();
   if (!apiKey) return reply(fail(500, "NOT_CONFIGURED", "Fee sponsoring is not configured (CHANNELS_API_KEY)."));
   if (!config.contracts.vault) return reply(fail(500, "NOT_CONFIGURED", "NEXT_PUBLIC_VAULT_ID is missing."));
 

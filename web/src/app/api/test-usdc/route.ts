@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     return json({ status: "error", error: "Not a valid Stellar address (G... or a C... smart account)" }, 400);
   }
 
-  const secret = process.env.USDC_ISSUER_SECRET;
+  const secret = process.env.USDC_ISSUER_SECRET?.trim();
   if (!secret || !config.contracts.usdc) {
     return json({ status: "error", error: "Faucet not configured: USDC_ISSUER_SECRET or NEXT_PUBLIC_USDC_ID missing" }, 500);
   }

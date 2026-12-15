@@ -27,7 +27,7 @@ const MAX_DEMO_NAV = BigInt(13_000_000);
 /** "+N days" stops once the demo clock runs more than this many days ahead of real time. */
 const MAX_DEMO_AHEAD_DAYS = 365;
 
-export const demoEnabled = () => process.env.DEMO_MODE === "true";
+export const demoEnabled = () => process.env.DEMO_MODE?.trim() === "true";
 
 /** An error with an HTTP status and a message that is safe to show. */
 export class DemoFailure extends Error {
@@ -42,7 +42,7 @@ export class DemoFailure extends Error {
 export type SecretName = "DEMO_ADMIN_SECRET" | "NAV_UPDATER_SECRET" | "SPONSOR_SECRET" | "USDC_ISSUER_SECRET";
 
 export function keypair(envName: SecretName): Keypair {
-  const secret = process.env[envName];
+  const secret = process.env[envName]?.trim();
   if (!secret) throw new DemoFailure(500, `Demo is not configured: ${envName} is missing in web/.env.local.`);
   try {
     return Keypair.fromSecret(secret);
