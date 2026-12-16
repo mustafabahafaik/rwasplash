@@ -13,7 +13,7 @@ and sponsor-funded rewards that bots can't farm. Sign in with a passkey: no wall
 ![Tests](https://img.shields.io/badge/contract%20tests-65%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-**[Live demo](https://rwasplash.vercel.app)** · **3-min video (coming soon)** <!-- VIDEO_LINK --> · **[How it works](#how-it-works)** · **[Contracts](#deployed-contracts)**
+**[Live demo](https://rwasplash.vercel.app)** · **[3-min video](https://youtu.be/cKbK28UtPZM)** · **[How it works](#how-it-works)** · **[Contracts](#deployed-contracts)**
 
 </div>
 
