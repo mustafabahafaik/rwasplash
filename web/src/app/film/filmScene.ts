@@ -78,7 +78,10 @@ const withWrinkles = (src: string) =>
   edit(
     edit(src, "uniform float uPx;", "uniform float uWrinkle;\nuniform float uPx;"),
     "h += (wd * winD * 0.012 * uAd + wr * winR * 0.009 * uAr);",
-    "h += (wd * winD * 0.012 * uAd + wr * winR * 0.009 * uAr) * uWrinkle;",
+    // deeper wrinkles would show where the angle wraps from -pi to pi: let them fade out there
+    `float seamD = smoothstep(0.02, 0.5, 3.14159 - abs(phi));
+  float seamR = smoothstep(0.02, 0.5, 3.14159 - abs(th));
+  h += (wd * winD * seamD * 0.012 * uAd + wr * winR * seamR * 0.009 * uAr) * uWrinkle;`,
   );
 const filmMembraneVertex = withWrinkles(membraneVertex);
 const filmMembraneFragment = edit(
