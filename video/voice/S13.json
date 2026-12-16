@@ -1,0 +1,150 @@
+{
+ "id": "S13",
+ "words": [
+  {
+   "text": "We're",
+   "start": 0.1,
+   "end": 0.285
+  },
+  {
+   "text": "not",
+   "start": 0.297,
+   "end": 0.459
+  },
+  {
+   "text": "a",
+   "start": 0.47,
+   "end": 0.494
+  },
+  {
+   "text": "yield",
+   "start": 0.505,
+   "end": 0.806
+  },
+  {
+   "text": "router",
+   "start": 0.818,
+   "end": 1.234
+  },
+  {
+   "text": "or",
+   "start": 1.292,
+   "end": 1.396
+  },
+  {
+   "text": "a",
+   "start": 1.408,
+   "end": 1.466
+  },
+  {
+   "text": "lending",
+   "start": 1.477,
+   "end": 1.755
+  },
+  {
+   "text": "pool.",
+   "start": 1.767,
+   "end": 2.056
+  },
+  {
+   "text": "We're",
+   "start": 2.388,
+   "end": 2.585
+  },
+  {
+   "text": "a",
+   "start": 2.596,
+   "end": 2.654
+  },
+  {
+   "text": "savings",
+   "start": 2.666,
+   "end": 3.082
+  },
+  {
+   "text": "product",
+   "start": 3.094,
+   "end": 3.476
+  },
+  {
+   "text": "that",
+   "start": 3.487,
+   "end": 3.615
+  },
+  {
+   "text": "never",
+   "start": 3.626,
+   "end": 3.881
+  },
+  {
+   "text": "trusts",
+   "start": 3.893,
+   "end": 4.228
+  },
+  {
+   "text": "a",
+   "start": 4.24,
+   "end": 4.275
+  },
+  {
+   "text": "market",
+   "start": 4.286,
+   "end": 4.633
+  },
+  {
+   "text": "price,",
+   "start": 4.645,
+   "end": 5.108
+  },
+  {
+   "text": "backed",
+   "start": 5.293,
+   "end": 5.559
+  },
+  {
+   "text": "by",
+   "start": 5.571,
+   "end": 5.71
+  },
+  {
+   "text": "sixty-five",
+   "start": 5.721,
+   "end": 6.439
+  },
+  {
+   "text": "contract",
+   "start": 6.45,
+   "end": 6.994
+  },
+  {
+   "text": "tests",
+   "start": 7.006,
+   "end": 7.295
+  },
+  {
+   "text": "and",
+   "start": 7.307,
+   "end": 7.4
+  },
+  {
+   "text": "CI",
+   "start": 7.411,
+   "end": 7.724
+  },
+  {
+   "text": "on",
+   "start": 7.735,
+   "end": 7.839
+  },
+  {
+   "text": "every",
+   "start": 7.851,
+   "end": 8.048
+  },
+  {
+   "text": "push.",
+   "start": 8.059,
+   "end": 8.464
+  }
+ ]
+}

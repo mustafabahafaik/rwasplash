@@ -8,3 +8,16 @@ test_snapshots/
 .claude/
 PROMPTS.md
 .env.local.bak-*
+
+# demo video (video/): dependencies, renders and recorded material are rebuilt, not committed
+video/node_modules/
+video/out/
+video/capture/out/
+video/capture/tmp/
+video/public/
+video/voice/*.mp3
+video/voice/*.wav
+video/voice/own/*
+!video/voice/own/.gitkeep
+video/assets/music.mp3
+video/src/generated.json

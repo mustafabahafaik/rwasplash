@@ -1,0 +1,16 @@
+[
+  {"id": "S01", "text": "RWASplash."},
+  {"id": "S02", "text": "Twelve million dollars of tokenized US Treasury bills live on Stellar. More than ninety percent of it sits outside DeFi."},
+  {"id": "S03", "text": "Between that yield and everyday savers there's a wall: seed phrases, gas fees, complex wallets, and markets so thin that one trade can move the price."},
+  {"id": "S04", "text": "In February, that's exactly what happened. One tiny trade on a near-empty market fooled an oracle, and a lending pool on Stellar lost over ten million dollars."},
+  {"id": "S05", "text": "RWASplash breaks that wall, safely. Deposit USDC, earn T-bill returns, priced only by the issuer's official price. Never by a market."},
+  {"id": "S06", "text": "Sign in with a passkey. That's it. You get a Stellar smart account, and OpenZeppelin Channels pays the fees. You never touch XLM."},
+  {"id": "S07", "text": "Grab test USDC and deposit a thousand. You get spUSD, your share of the vault. Its value follows the issuer's NAV."},
+  {"id": "S08", "text": "Fast-forward thirty days. The NAV grows, so your savings grow. Sponsors add rewards that unlock over ninety days."},
+  {"id": "S09", "text": "Need cash? Small withdrawals are instant, for a zero point one percent fee. Bigger ones wait in a fair, first-in, first-out queue the guardian can never pause."},
+  {"id": "S10", "text": "Now let's attack it. We post a fake price: plus twenty-one percent, the YieldBlox playbook. The vault rejects it, and your savings don't move. Here's the proof, on chain. Every NAV update is bounded: a daily cap, a price band, and big drops switch the vault to exit-only."},
+  {"id": "S11", "text": "Rewards are for savers, not bots. A fixed five-dollar bonus pays a bot farm nineteen times its cost. Ours pay on balance times time, so splitting into accounts earns nothing."},
+  {"id": "S12", "text": "Why Stellar? The asset already lives here. Soroban works with USDC and USTRY directly. Passkeys and sponsored fees make onboarding instant, and low fees make small exits real."},
+  {"id": "S13", "text": "We're not a yield router or a lending pool. We're a savings product that never trusts a market price, backed by sixty-five contract tests and CI on every push."},
+  {"id": "S14", "text": "Next: the Etherfuse partner API, an audit, and a capped mainnet pilot. RWASplash. Treasury yield for your dollars."}
+]

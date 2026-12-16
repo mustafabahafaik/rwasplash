@@ -1,0 +1,105 @@
+{
+ "id": "S02",
+ "words": [
+  {
+   "text": "Twelve",
+   "start": 0.1,
+   "end": 0.412
+  },
+  {
+   "text": "million",
+   "start": 0.424,
+   "end": 0.713
+  },
+  {
+   "text": "dollars",
+   "start": 0.725,
+   "end": 1.061
+  },
+  {
+   "text": "of",
+   "start": 1.072,
+   "end": 1.153
+  },
+  {
+   "text": "tokenized",
+   "start": 1.165,
+   "end": 1.767
+  },
+  {
+   "text": "US",
+   "start": 1.778,
+   "end": 2.056
+  },
+  {
+   "text": "Treasury",
+   "start": 2.068,
+   "end": 2.484
+  },
+  {
+   "text": "bills",
+   "start": 2.496,
+   "end": 2.785
+  },
+  {
+   "text": "live",
+   "start": 2.797,
+   "end": 3.086
+  },
+  {
+   "text": "on",
+   "start": 3.098,
+   "end": 3.202
+  },
+  {
+   "text": "Stellar.",
+   "start": 3.213,
+   "end": 3.584
+  },
+  {
+   "text": "More",
+   "start": 3.916,
+   "end": 4.147
+  },
+  {
+   "text": "than",
+   "start": 4.159,
+   "end": 4.275
+  },
+  {
+   "text": "ninety",
+   "start": 4.286,
+   "end": 4.541
+  },
+  {
+   "text": "percent",
+   "start": 4.552,
+   "end": 4.9
+  },
+  {
+   "text": "of",
+   "start": 4.911,
+   "end": 4.969
+  },
+  {
+   "text": "it",
+   "start": 4.981,
+   "end": 5.05
+  },
+  {
+   "text": "sits",
+   "start": 5.062,
+   "end": 5.339
+  },
+  {
+   "text": "outside",
+   "start": 5.374,
+   "end": 5.86
+  },
+  {
+   "text": "DeFi.",
+   "start": 5.872,
+   "end": 6.323
+  }
+ ]
+}

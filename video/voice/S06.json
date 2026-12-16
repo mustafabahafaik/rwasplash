@@ -1,0 +1,120 @@
+{
+ "id": "S06",
+ "words": [
+  {
+   "text": "Sign",
+   "start": 0.1,
+   "end": 0.459
+  },
+  {
+   "text": "in",
+   "start": 0.47,
+   "end": 0.528
+  },
+  {
+   "text": "with",
+   "start": 0.54,
+   "end": 0.644
+  },
+  {
+   "text": "a",
+   "start": 0.656,
+   "end": 0.702
+  },
+  {
+   "text": "passkey.",
+   "start": 0.713,
+   "end": 1.211
+  },
+  {
+   "text": "That's",
+   "start": 1.543,
+   "end": 1.775
+  },
+  {
+   "text": "it.",
+   "start": 1.786,
+   "end": 1.902
+  },
+  {
+   "text": "You",
+   "start": 2.237,
+   "end": 2.4
+  },
+  {
+   "text": "get",
+   "start": 2.411,
+   "end": 2.527
+  },
+  {
+   "text": "a",
+   "start": 2.538,
+   "end": 2.585
+  },
+  {
+   "text": "Stellar",
+   "start": 2.596,
+   "end": 2.909
+  },
+  {
+   "text": "smart",
+   "start": 2.92,
+   "end": 3.198
+  },
+  {
+   "text": "account,",
+   "start": 3.21,
+   "end": 3.534
+  },
+  {
+   "text": "and",
+   "start": 3.858,
+   "end": 3.962
+  },
+  {
+   "text": "OpenZeppelin",
+   "start": 3.974,
+   "end": 4.518
+  },
+  {
+   "text": "Channels",
+   "start": 4.529,
+   "end": 4.957
+  },
+  {
+   "text": "pays",
+   "start": 4.969,
+   "end": 5.258
+  },
+  {
+   "text": "the",
+   "start": 5.27,
+   "end": 5.351
+  },
+  {
+   "text": "fees.",
+   "start": 5.362,
+   "end": 5.802
+  },
+  {
+   "text": "You",
+   "start": 6.138,
+   "end": 6.312
+  },
+  {
+   "text": "never",
+   "start": 6.323,
+   "end": 6.508
+  },
+  {
+   "text": "touch",
+   "start": 6.52,
+   "end": 6.705
+  },
+  {
+   "text": "XLM.",
+   "start": 6.717,
+   "end": 7.145
+  }
+ ]
+}

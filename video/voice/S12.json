@@ -1,0 +1,145 @@
+{
+ "id": "S12",
+ "words": [
+  {
+   "text": "Why",
+   "start": 0.1,
+   "end": 0.32
+  },
+  {
+   "text": "Stellar?",
+   "start": 0.332,
+   "end": 0.725
+  },
+  {
+   "text": "The",
+   "start": 1.057,
+   "end": 1.242
+  },
+  {
+   "text": "asset",
+   "start": 1.254,
+   "end": 1.67
+  },
+  {
+   "text": "already",
+   "start": 1.682,
+   "end": 2.018
+  },
+  {
+   "text": "lives",
+   "start": 2.029,
+   "end": 2.307
+  },
+  {
+   "text": "here.",
+   "start": 2.318,
+   "end": 2.55
+  },
+  {
+   "text": "Soroban",
+   "start": 2.886,
+   "end": 3.464
+  },
+  {
+   "text": "works",
+   "start": 3.476,
+   "end": 3.707
+  },
+  {
+   "text": "with",
+   "start": 3.719,
+   "end": 3.846
+  },
+  {
+   "text": "USDC",
+   "start": 3.858,
+   "end": 4.448
+  },
+  {
+   "text": "and",
+   "start": 4.587,
+   "end": 4.714
+  },
+  {
+   "text": "USTRY",
+   "start": 4.726,
+   "end": 5.328
+  },
+  {
+   "text": "directly.",
+   "start": 5.339,
+   "end": 5.849
+  },
+  {
+   "text": "Passkeys",
+   "start": 6.184,
+   "end": 6.763
+  },
+  {
+   "text": "and",
+   "start": 6.775,
+   "end": 6.856
+  },
+  {
+   "text": "sponsored",
+   "start": 6.867,
+   "end": 7.319
+  },
+  {
+   "text": "fees",
+   "start": 7.33,
+   "end": 7.596
+  },
+  {
+   "text": "make",
+   "start": 7.608,
+   "end": 7.805
+  },
+  {
+   "text": "onboarding",
+   "start": 7.816,
+   "end": 8.325
+  },
+  {
+   "text": "instant,",
+   "start": 8.337,
+   "end": 8.673
+  },
+  {
+   "text": "and",
+   "start": 9.008,
+   "end": 9.078
+  },
+  {
+   "text": "low",
+   "start": 9.089,
+   "end": 9.286
+  },
+  {
+   "text": "fees",
+   "start": 9.298,
+   "end": 9.552
+  },
+  {
+   "text": "make",
+   "start": 9.564,
+   "end": 9.714
+  },
+  {
+   "text": "small",
+   "start": 9.726,
+   "end": 10.027
+  },
+  {
+   "text": "exits",
+   "start": 10.038,
+   "end": 10.374
+  },
+  {
+   "text": "real.",
+   "start": 10.386,
+   "end": 10.71
+  }
+ ]
+}

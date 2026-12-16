@@ -1,0 +1,110 @@
+{
+ "id": "S07",
+ "words": [
+  {
+   "text": "Grab",
+   "start": 0.1,
+   "end": 0.412
+  },
+  {
+   "text": "test",
+   "start": 0.424,
+   "end": 0.667
+  },
+  {
+   "text": "USDC",
+   "start": 0.679,
+   "end": 1.373
+  },
+  {
+   "text": "and",
+   "start": 1.443,
+   "end": 1.524
+  },
+  {
+   "text": "deposit",
+   "start": 1.535,
+   "end": 1.987
+  },
+  {
+   "text": "a",
+   "start": 1.998,
+   "end": 2.044
+  },
+  {
+   "text": "thousand.",
+   "start": 2.056,
+   "end": 2.542
+  },
+  {
+   "text": "You",
+   "start": 2.874,
+   "end": 3.036
+  },
+  {
+   "text": "get",
+   "start": 3.048,
+   "end": 3.187
+  },
+  {
+   "text": "spUSD,",
+   "start": 3.198,
+   "end": 4.043
+  },
+  {
+   "text": "your",
+   "start": 4.367,
+   "end": 4.46
+  },
+  {
+   "text": "share",
+   "start": 4.471,
+   "end": 4.691
+  },
+  {
+   "text": "of",
+   "start": 4.703,
+   "end": 4.761
+  },
+  {
+   "text": "the",
+   "start": 4.772,
+   "end": 4.842
+  },
+  {
+   "text": "vault.",
+   "start": 4.853,
+   "end": 5.177
+  },
+  {
+   "text": "Its",
+   "start": 5.513,
+   "end": 5.756
+  },
+  {
+   "text": "value",
+   "start": 5.768,
+   "end": 6.161
+  },
+  {
+   "text": "follows",
+   "start": 6.173,
+   "end": 6.543
+  },
+  {
+   "text": "the",
+   "start": 6.555,
+   "end": 6.659
+  },
+  {
+   "text": "issuer's",
+   "start": 6.67,
+   "end": 7.11
+  },
+  {
+   "text": "NAV.",
+   "start": 7.122,
+   "end": 7.619
+  }
+ ]
+}
